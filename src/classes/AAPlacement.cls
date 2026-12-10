@@ -21,6 +21,7 @@ Private mGapH As Double, mGapV As Double
 Private mSlotLeft As Double, mSlotTop As Double
 Private mUsesContourGap As Boolean
 Private mSuppressCutLine As Boolean
+Private mCutTemplateOwner As AAPlacement
 Private mUsesMarkAreaAllowance As Boolean
 
 Friend Sub SetMarkAreaAllowance(ByVal allowed As Boolean)
@@ -29,6 +30,14 @@ End Sub
 
 Friend Property Get UsesMarkAreaAllowance() As Boolean
     UsesMarkAreaAllowance = mUsesMarkAreaAllowance
+End Property
+
+Friend Sub SetCutTemplateOwner(ByVal owner As AAPlacement)
+    Set mCutTemplateOwner = owner
+End Sub
+
+Friend Property Get CutTemplateOwner() As AAPlacement
+    Set CutTemplateOwner = mCutTemplateOwner
 End Property
 
 Public Sub SuppressCutLine()

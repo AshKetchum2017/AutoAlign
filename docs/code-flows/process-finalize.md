@@ -1,0 +1,28 @@
+# Process → Finalize
+
+Process menjalankan planner dan menempatkan objek draft. Finalize memeriksa draft di dokumen dan halaman asal, mengelompokkan objek yang terdaftar, lalu menerbitkan Production Summary. Draft aktif disimpan selama sesi form.
+
+## Jalur utama
+
+| Langkah | Entry point dan tanggung jawab |
+| --- | --- |
+| Klik Process | `AutoAlignMenu.cmdProcess_Click` memeriksa draft aktif. Jika ada draft, klik diteruskan ke `AARunMode` sebagai Finalize. Jika belum ada, form memeriksa pilihan mode dan model sebelum menjalankan Process. `AAUpdateProcessCaption` mengatur label **Process** atau **Finalize** saat inisialisasi dan setelah aksi. [AutoAlignMenu.vba](../../src/forms/AutoAlignMenu.vba) |
+| Siapkan Process | `AAPresenter.RunLayout` meneruskan daftar objek dan pengaturan aktif ke `AAProcessEngine.Run`. Engine memeriksa sumber, pasangan, area, gap, dan rotasi sebelum menyusun plan. [AAPresenter.cls](../../src/classes/AAPresenter.cls), [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls) |
+| Susun plan | `AAPlanner.BuildMinimum` dan `BuildMedium` menjadi entry point planner. Untuk Quantity, telusuri `BuildLegacyCutGroups`, `BuildQuantityGroups`, dan `BuildExtendedQuantityGroups` di engine. Format Quantity lanjutan diteruskan ke `AAQuantityFlow.Build`. [AAPlanner.cls](../../src/classes/AAPlanner.cls), [AAMediumPlanner.cls](../../src/classes/AAMediumPlanner.cls), [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls), [AAQuantityFlow.cls](../../src/classes/AAQuantityFlow.cls) |
+| Tempatkan draft | `AAResultBuilder.PlaceDraft` memakai sumber pada penempatan yang dapat menggunakan sumber langsung dan membuat duplikat sesuai plan. Builder menyimpan identitas, pose, dan relasi Cut. Setelah command group **Auto Align** ditutup, engine menyimpan draft dan presenter mempertahankan engine untuk Finalize. [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls), [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls) |
+| Validasi Finalize | `AAPresenter.FinalizeDraft` meneruskan aksi ke engine yang menyimpan draft. Engine memeriksa dokumen aktif, nomor halaman, ukuran dan posisi halaman. `ResolveDraft` mencari objek tingkat atas berdasarkan `StaticID`, memeriksa layer dan pose, lalu mengembalikan objek yang akan dikelompokkan. Pemeriksaan berlangsung sebelum command group Finalize dibuka. [AAPresenter.cls](../../src/classes/AAPresenter.cls), [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls), [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls) |
+| Grouping dan laporan | `GroupDraft` menata z-order pasangan fisik dan mengelompokkan anggota berdasarkan area, peran, layer, dan sumber. Engine menyeleksi hasil, menutup command group **Auto Align Finalize**, dan menyelesaikan laporan. Presenter menerbitkan laporan lalu melepas engine draft. [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls), [AAGroupBucket.cls](../../src/classes/AAGroupBucket.cls), [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls), [AAPresenter.cls](../../src/classes/AAPresenter.cls) |
+
+## Identitas dan Cut Line bersama
+
+- `AAResultBuilder` menyimpan Design dan Cut Line fisik menurut urutan penempatan. `CaptureMember` merekam `StaticID`, area, sumber, layer, bounding box dalam mm, dan rotasi. Duplikat manual di luar ID tersebut tetap berada di luar grouping. Perubahan node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose. [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls)
+- `SuppressDuplicateCutTemplates` mencocokkan susunan Cut Line. `ShareCutLayout` meneruskan referensi slot ke template sebelumnya saat susunannya identik. `BindDraftCutSlots` menghubungkan `PairID` Design ke slot Cut Line yang direncanakan dan ordinal Cut fisik jika pemiliknya dapat ditemukan. [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls), [AAPlacement.cls](../../src/classes/AAPlacement.cls), [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls)
+- Relasi Cut bersama saat ini dipakai untuk identitas dan diagnostik draft. Finalize mengelompokkan Cut fisik yang sudah ditempatkan. Sinkronisasi posisi Design dan Cut Line mengikuti rencana di [roadmap Finishing](../ROADMAP-Finishing.md).
+
+## Cancel, Undo, dan log
+
+- `cmdClose_Click` meminta Cancel saat aksi berjalan. `AAProgress` menyediakan checkpoint dan transisi ke cleanup. Jika draft menunggu Finalize, `UserForm_QueryClose` meminta konfirmasi sebelum melepas draft sesi dan membiarkan objek tetap di dokumen. [AutoAlignMenu.vba](../../src/forms/AutoAlignMenu.vba), [AAProgress.bas](../../src/modules/AAProgress.bas)
+- Process memulihkan satuan dokumen dan ruler setelah bekerja dalam mm. Jalur `RunFailed` mencoba Undo setelah command group ditutup jika perubahan dokumen sudah dimulai. Finalize punya command group sendiri. Apabila grouping gagal sebagian, draft ditahan dan pesan mengarahkan pengguna ke Undo Finalize. [AAProcessEngine.cls](../../src/classes/AAProcessEngine.cls)
+- `AAExperimentStart` dan `AAExperimentWrite` mencatat status serta durasi Process dan Finalize jika log eksperimen diaktifkan. Lokasi lokalnya `%LOCALAPPDATA%\RinCorelMacros\AutoAlign\Logs\experiment-v1.tsv`. Debug biasa menampilkan ringkasan `Draft links`. Debug detail menampilkan `Draft link` per pasangan. [AAExperimentLog.bas](../../src/modules/AAExperimentLog.bas), [AAResultBuilder.cls](../../src/classes/AAResultBuilder.cls), [Pengaturan log eksperimen](../../README.md#log-eksperimen)
+
+Untuk perubahan alur ini, periksa Process dan Finalize pada susunan standalone serta susunan dengan Cut Line bersama. Periksa grouping, z-order, Cancel, dan kedua entri Undo/Redo di CorelDRAW. Riwayat pengujian ada di `../Development.log` relatif terhadap root AutoAlign.

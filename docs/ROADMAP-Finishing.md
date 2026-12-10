@@ -19,6 +19,12 @@ Sebagai pembanding fase 1, pada alur terintegrasi, `AAProcessEngine` memanggil `
 
 Process dan Finalize memakai CommandGroup masing-masing. Jika pemulihan sebagian diperlukan, periksa dokumen dan Undo perubahan Finalize sebelum mencoba kembali. Status dan durasi dapat dicatat dalam `experiment-v1.tsv` di `%LOCALAPPDATA%\RinCorelMacros\AutoAlign\Logs`; cara aktifkan ada di [README](../README.md#log-eksperimen). Kesetaraan hasil dan perilaku Undo/Redo masih menunggu pengujian CorelDRAW.
 
+### Pelacakan relasi di source (fase 2)
+
+Draft menyimpan `PairID` per Design berpasangan, pose slot Cut relatif terhadap area, dan ID Cut fisik yang mewakilinya. Salinan template menyimpan acuan yang dipilih saat layout diperluas. Suppression antararea menyimpan hasil pencocokan slot setelah seluruh template cocok. Beberapa relasi dapat menunjuk Cut fisik yang sama, sementara grouping tetap memakai instance fisik yang dibuat oleh Process.
+
+`AADebugOn` menampilkan ringkasan `Draft links` untuk standalone, direct, shared, dan unresolved. `AADebugOn True` juga mencatat detail PairID dan Cut tujuan. Jika acuan fisik tidak dapat dibuktikan, relasi tetap unresolved. Fase ini mempertahankan alur grouping tanpa edit dan memerlukan uji native sebelum sinkronisasi pose dipakai.
+
 ## Siklus draft untuk fase lanjutan
 
 | Status | Peralihan |

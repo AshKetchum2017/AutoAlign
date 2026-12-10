@@ -19,6 +19,7 @@ tests/
 !/docs/ROADMAP-Optimize.md
 !/docs/ROADMAP-Finishing.md
 !/docs/algorithm-references.md
+!/docs/code-flows/*.md
 /docs/local/
 
 # Ignore specific files in the project directory

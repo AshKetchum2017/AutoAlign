@@ -17,7 +17,17 @@ Private Type AADraftMember
     Angle As Double
 End Type
 
+Private Type AADraftCutSlot
+    SourceIndex As Long
+    PhysicalOwner As Long
+    LeftInAreaMM As Double
+    TopInAreaMM As Double
+    Angle As Double
+End Type
+
+' Indeks Design dalam draft menjadi PairID jika slot Cut terdaftar.
 Private mDesigns() As AADraftMember, mCuts() As AADraftMember
+Private mCutSlots() As AADraftCutSlot
 Private mCount As Long, mCutCount As Long
 
 Friend Property Get DesignCount() As Long
@@ -42,6 +52,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
     mCount = placements.Count
     ReDim mDesigns(1 To mCount)
     ReDim mCuts(1 To mCount)
+    ReDim mCutSlots(1 To mCount)
     Set result = New ShapeRange
     ReDim used(0 To entryCount - 1)
     ReDim originalAngles(0 To entryCount - 1)
@@ -70,12 +81,102 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
             result.Add cut
             mCutCount = mCutCount + 1
         End If
+        With mCutSlots(i)
+            .SourceIndex = placement.CutIndex
+            If .SourceIndex >= 0 Then
+                .LeftInAreaMM = placement.CutLeft
+                .TopInAreaMM = placement.CutTop
+                .Angle = originalAngles(.SourceIndex)
+                If placement.UsesCenter Then .Angle = .Angle + placement.RotationDelta
+            End If
+        End With
         productionReport.RecordCreated placement, mCuts(i).Present
     Next i
 
     AAProgressStep placements.Count, placements.Count
+    BindDraftCutSlots placements
     Set PlaceDraft = result
 End Function
+
+Private Sub BindDraftCutSlots(ByVal placements As Collection)
+    Dim physicalSlots As Object, key As String, placed As AAPlacement
+    Dim i As Long, ownerIndex As Long
+    Dim standaloneCount As Long, directCount As Long, sharedCount As Long, unresolvedCount As Long
+
+    Set physicalSlots = CreateObject("Scripting.Dictionary")
+    For i = 1 To mCount
+        AAProgressPulse
+        If mCuts(i).Present Then
+            Set placed = placements(i)
+            ' Pointer hanya menjadi key lokal selama collection masih hidup.
+            key = CStr(ObjPtr(placed))
+            If physicalSlots.Exists(key) Then
+                physicalSlots(key) = 0
+            Else
+                physicalSlots.Add key, i
+            End If
+        End If
+    Next i
+
+    For i = 1 To mCount
+        AAProgressPulse
+        If mCutSlots(i).SourceIndex < 0 Then
+            standaloneCount = standaloneCount + 1
+        Else
+            If mCuts(i).Present Then
+                ownerIndex = i
+                directCount = directCount + 1
+            Else
+                Set placed = placements(i)
+                ownerIndex = FindPhysicalCutOwner(placed, physicalSlots)
+                If ownerIndex > 0 Then
+                    sharedCount = sharedCount + 1
+                Else
+                    unresolvedCount = unresolvedCount + 1
+                End If
+            End If
+            mCutSlots(i).PhysicalOwner = ownerIndex
+            If AADebugDetailsEnabled Then TraceDraftCutSlot i
+        End If
+    Next i
+    If AADebugEnabled Then AADebugWrite "Draft links", "standalone=" & CStr(standaloneCount) & _
+        "; direct=" & CStr(directCount) & "; shared=" & CStr(sharedCount) & "; unresolved=" & CStr(unresolvedCount)
+End Sub
+
+Private Function FindPhysicalCutOwner(ByVal placed As AAPlacement, ByVal physicalSlots As Object) As Long
+    Dim owner As AAPlacement, sourceIndex As Long, key As String
+    sourceIndex = placed.CutIndex
+    Set owner = placed.CutTemplateOwner
+    Do While Not owner Is Nothing
+        ' Referensi acuan selalu menuju area lebih awal dalam susunan akhir.
+        If owner.CutIndex <> sourceIndex Or owner.AreaIndex >= placed.AreaIndex Then Exit Function
+        key = CStr(ObjPtr(owner))
+        If physicalSlots.Exists(key) Then
+            FindPhysicalCutOwner = CLng(physicalSlots(key))
+            Exit Function
+        End If
+        Set placed = owner
+        Set owner = placed.CutTemplateOwner
+    Loop
+End Function
+
+Private Sub TraceDraftCutSlot(ByVal pairID As Long)
+    Dim ownerIndex As Long, cutID As String, ownerArea As String
+    ownerIndex = mCutSlots(pairID).PhysicalOwner
+    cutID = "unresolved": ownerArea = "-"
+    If ownerIndex > 0 Then
+        cutID = CStr(mCuts(ownerIndex).StaticID)
+        ownerArea = CStr(mCuts(ownerIndex).AreaIndex + 1)
+    End If
+    With mCutSlots(pairID)
+        AADebugWrite "Draft link", "PairID=" & CStr(pairID) & _
+            "; Design=" & CStr(mDesigns(pairID).StaticID) & _
+            "; area=" & CStr(mDesigns(pairID).AreaIndex + 1) & _
+            "; cut-source-index=" & CStr(.SourceIndex) & "; Cut=" & cutID & _
+            "; cut-area=" & ownerArea & "; planned X/Y=" & _
+            CStr(.LeftInAreaMM) & "/" & CStr(.TopInAreaMM) & "; angle=" & CStr(.Angle)
+    End With
+End Sub
 
 Private Sub CaptureMember(ByRef member As AADraftMember, ByVal areaIndex As Long, _
                           ByVal entryIndex As Long, ByVal placed As Shape)
@@ -95,7 +196,7 @@ End Sub
 
 Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                         ByRef designs() As Shape, ByRef cuts() As Shape)
-    Dim byID As Object, placed As Shape, i As Long
+    Dim byID As Object, placed As Shape, i As Long, ownerIndex As Long
     Set byID = CreateObject("Scripting.Dictionary")
     ReDim designs(1 To mCount)
     ReDim cuts(1 To mCount)
@@ -107,6 +208,14 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         AAProgressStep i - 1, mCount
         Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
         If mCuts(i).Present Then Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
+    Next i
+    For i = 1 To mCount
+        AAProgressPulse
+        ownerIndex = mCutSlots(i).PhysicalOwner
+        If ownerIndex > 0 Then
+            If cuts(ownerIndex) Is Nothing Then Err.Raise vbObjectError + 5246, _
+                "AAResultBuilder", "Cut fisik untuk relasi draft /" & CStr(i) & " tidak ditemukan."
+        End If
     Next i
     AAProgressStep mCount, mCount
 End Sub

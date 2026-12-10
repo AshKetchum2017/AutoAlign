@@ -615,6 +615,7 @@ End Sub
 
 Private Sub UserForm_Initialize()
     Set mPresenter = New AAPresenter
+    AAUpdateProcessCaption
     AAInitializeRotationEditor
     Set mDefaultPreferences = New AADefaultPreferences
     mDefaultPreferences.Load

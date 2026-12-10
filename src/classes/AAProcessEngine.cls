@@ -899,7 +899,7 @@ Private Sub SuppressDuplicateCutTemplates(ByVal plan As AALayoutPlan)
             duplicate = False
             For i = 1 To templates.Count
                 Set reference = templates(i)
-                If SameCutSlots(slots, reference) Then
+                If MatchCutSlots(slots, reference) Then
                     duplicate = True
                     Exit For
                 End If
@@ -917,12 +917,15 @@ Private Sub SuppressDuplicateCutTemplates(ByVal plan As AALayoutPlan)
     Next areaIndex
 End Sub
 
-Private Function SameCutSlots(ByVal first As Object, ByVal second As Object) As Boolean
+Private Function MatchCutSlots(ByVal first As Object, ByVal second As Object) As Boolean
     Dim key As Variant
     Dim a As Collection, b As Collection, matched() As Boolean
     Dim i As Long, j As Long, found As Boolean
     Dim firstPlacement As AAPlacement, secondPlacement As AAPlacement
+    Dim matchedSlots As Collection, matchedOwners As Collection
     If first.Count <> second.Count Then Exit Function
+    Set matchedSlots = New Collection
+    Set matchedOwners = New Collection
     For Each key In first.Keys
         If Not second.Exists(key) Then Exit Function
         Set a = first(key): Set b = second(key)
@@ -940,6 +943,8 @@ Private Function SameCutSlots(ByVal first As Object, ByVal second As Object) As 
                         secondPlacement.CollisionFootprint)
                     If found Then
                         matched(j) = True
+                        matchedSlots.Add firstPlacement
+                        matchedOwners.Add secondPlacement
                         found = True
                         Exit For
                     End If
@@ -948,7 +953,13 @@ Private Function SameCutSlots(ByVal first As Object, ByVal second As Object) As 
             If Not found Then Exit Function
         Next i
     Next key
-    SameCutSlots = True
+    ' Simpan pemetaan hanya setelah template cocok sepenuhnya.
+    For i = 1 To matchedSlots.Count
+        Set firstPlacement = matchedSlots(i)
+        Set secondPlacement = matchedOwners(i)
+        firstPlacement.SetCutTemplateOwner secondPlacement
+    Next i
+    MatchCutSlots = True
 End Function
 
 Private Function ShareCutLayout(ByVal sourcePlan As AALayoutPlan, _
@@ -1001,6 +1012,7 @@ Private Function ShareCutLayout(ByVal sourcePlan As AALayoutPlan, _
                     areaIndex = sourceOrdinal * areaSpan + placed.AreaIndex - firstArea
                     Set copiedPlacement = CopySharedCutPlacement(placed, models(designIndexes(roleIndex)), _
                         designIndexes(roleIndex), areaIndex)
+                    copiedPlacement.SetCutTemplateOwner placed
                     result.Add copiedPlacement
                 End If
             Next placed
