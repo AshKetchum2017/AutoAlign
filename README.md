@@ -12,6 +12,7 @@ AutoAlign menyediakan mode **Minimum** dan **Medium**, model area **KissA**, **D
 | --- | --- | --- |
 | **Process** (`cmdProcess`) | Design sumber dan Cut Line jika digunakan. | Membuat draft Design dan Cut Line sesuai Quantity. Memerlukan sedikitnya satu Design. |
 | **Finalize** (label draft di `cmdProcess`) | Draft dari Process. | Memeriksa objek draft dan membentuk grup akhir. |
+| **Undo Process** (label draft di `cmdClose`) | Draft dari Process dan sumber yang sudah dipulihkan melalui Undo CorelDRAW. | Kembali ke pengaturan dengan daftar Objects tetap tersedia. |
 | **Optimize** (`cmdOptimize`) | Group container susunan yang sudah ada. | Menggeser anggota untuk menyesuaikan gap atau merapatkan susunan, dengan jumlah dan rotasi tetap. Mendukung container Cut Line saja. |
 | **Periksa Susunan** (`cmdCheckLayout`) | Container hasil atau objek individual yang ingin diperiksa. | Membaca gap, collision, batas area, zona mark, dan pasangan. Tidak memperbaiki atau mengubah geometri. Mendukung Cut Line saja. |
 
@@ -297,7 +298,7 @@ Saat pencarian susunan, bar bergerak sebagai indikator aktivitas; bar ini **buka
 
 Pembaruan panel dan pemrosesan event memakai interval 200 ms pada checkpoint. Operasi CorelDRAW yang sedang berjalan dapat membuat jeda aktual lebih panjang.
 
-Process, Finalize, Optimize, dan Periksa Susunan memakai panel progres serta mekanisme Cancel yang sama. Selama operasi, input form dan interaksi dengan jendela dokumen dinonaktifkan sementara. Tombol **Close** berubah menjadi **Cancel** untuk meminta pembatalan. Permintaan diproses pada checkpoint berikutnya; operasi CorelDRAW yang sedang berjalan perlu selesai terlebih dahulu. Selama pemulihan, tombol menampilkan **Membatalkan...**. Saat pembatalan, Process mencoba membatalkan perubahan melalui Undo dan Optimize mencoba memulihkan posisi. Form tetap terbuka dan tombol kembali menjadi **Close** setelah cleanup. Jika pemulihan tidak lengkap, ikuti pesan yang meminta pemeriksaan dokumen atau Undo. Periksa Susunan menghasilkan laporan berstatus belum selesai. Saat tidak ada operasi berjalan, **Close** menutup form. Jika draft aktif, Close meminta konfirmasi. Objek tetap berada di dokumen saat draft dilepas.
+Process, Finalize, Optimize, dan Periksa Susunan memakai panel progres serta mekanisme Cancel yang sama. Selama operasi, input form dan interaksi dengan jendela dokumen dinonaktifkan sementara. Tombol **Close** berubah menjadi **Cancel** untuk meminta pembatalan. Permintaan diproses pada checkpoint berikutnya; operasi CorelDRAW yang sedang berjalan perlu selesai terlebih dahulu. Selama pemulihan, tombol menampilkan **Membatalkan...**. Saat pembatalan, Process mencoba membatalkan perubahan melalui Undo dan Optimize mencoba memulihkan posisi. Form tetap terbuka dan tombol kembali menjadi **Close** setelah cleanup. Jika pemulihan tidak lengkap, ikuti pesan yang meminta pemeriksaan dokumen atau Undo. Periksa Susunan menghasilkan laporan berstatus belum selesai. Saat tidak ada operasi berjalan dan draft kosong, **Close** menutup form. Untuk menutup form dengan draft aktif, gunakan tombol **X** dan konfirmasi. Objek tetap berada di dokumen saat draft dilepas.
 
 ### Hasil, Layer, dan Undo
 
@@ -311,6 +312,10 @@ Process, Finalize, Optimize, dan Periksa Susunan memakai panel progres serta mek
 - Satuan dokumen dan ruler yang dipakai sementara dipulihkan setelah Process.
 
 Draft terikat pada form, dokumen, dan halaman Process. Finalize memeriksa identitas, posisi, ukuran, rotasi, dan layer. Fase ini memakai draft tanpa edit. Sinkronisasi pasangan dan deteksi edit kontur dengan bounds yang sama masih direncanakan. Jika Cancel atau error menyisakan grup parsial, periksa Undo sebelum mencoba kembali.
+
+### Kembali ke pengaturan sebelum Finalize
+
+Jika ingin mencoba pengaturan lain, batalkan entri **Auto Align** milik Process dari History CorelDRAW. Periksa edit yang dilakukan setelah Process sebelum memilih sejauh mana Undo perlu diterapkan. Aktifkan dokumen dan halaman asal, lalu klik **Undo Process**. AutoAlign memeriksa posisi sumber dan salinan draft yang masih ada. Setelah pemeriksaan lolos, tombol kembali menjadi **Process** dan pengaturan serta daftar Objects tetap tersedia.
 
 ### Optimize susunan yang sudah ada
 

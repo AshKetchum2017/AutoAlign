@@ -286,6 +286,8 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
 
     ValidatePlanRotations plan, models
     AAProgressCheckCancelled
+    Set builder = New AAResultBuilder
+    builder.CaptureUndoSources sourceShapes
     ' Preset memakai ukuran sheet baku hanya selama Process. Semua koordinat
     ' hasil tetap mengacu pada pusat halaman asli yang disimpan di atas.
     If modelMode <> AA_MODEL_CUSTOM Then
@@ -310,7 +312,6 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     productionDraft.Configure objects, settings, layoutMode, doc.Name, targetPage.Index, _
         startedAt, (cutCount = 1 And designCount > 1)
     mutationStarted = True
-    Set builder = New AAResultBuilder
     perfStage = "Build draft"
     perfStarted = AADebugPerfBegin()
     placementStarted = Timer
@@ -473,10 +474,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     If targetPage.Index <> mDraftPageIndex Then Err.Raise vbObjectError + 5395, "AAProcessEngine", _
         "Aktifkan halaman draft sebelum Finalize."
     unit = doc.Unit
-    If Abs(Application.ConvertUnits(targetPage.SizeWidth, unit, cdrMillimeter) - mDraftWidthMM) > 0.0001 Or _
-       Abs(Application.ConvertUnits(targetPage.SizeHeight, unit, cdrMillimeter) - mDraftHeightMM) > 0.0001 Or _
-       Abs(Application.ConvertUnits(targetPage.CenterX, unit, cdrMillimeter) - mDraftCenterXMM) > 0.0001 Or _
-       Abs(Application.ConvertUnits(targetPage.CenterY, unit, cdrMillimeter) - mDraftCenterYMM) > 0.0001 Then _
+    If Not DraftPagePoseMatches(targetPage, unit) Then _
         Err.Raise vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
     mDraft.ResolveDraft targetPage, unit, designs, cuts
     AAProgressCheckCancelled
@@ -539,6 +537,61 @@ FinalizeFailed:
     AAExperimentWrite mExperimentID, "finalize", status, mDraftLayoutMode, mDraftModelMode, _
         designCount, cutCount, started, groupingMS, 0, errorNumber
 End Sub
+
+Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean
+    Const UNDO_GUIDANCE As String = "Lakukan Undo pada lembar kerja untuk membatalkan susunan Auto Align. " & _
+        "Jika susunan itu perubahan terakhir, tekan Ctrl+Z sekali." & vbCrLf & vbCrLf & _
+        "Setelah objek kembali ke posisi semula, klik Undo Process lagi."
+    Dim doc As Document, targetPage As Page
+
+    On Error GoTo CheckFailed
+    feedback = vbNullString
+    If Not HasPendingDraft Then Exit Function
+    If mFinalizeGroupOpen Then
+        feedback = "CommandGroup Finalize belum tertutup. Periksa dokumen sebelum melanjutkan."
+        Exit Function
+    End If
+    If Application.Documents.Count = 0 Then
+        feedback = "Aktifkan dokumen dan halaman draft sebelum kembali ke pengaturan."
+        Exit Function
+    End If
+    Set doc = ActiveDocument
+    If Not doc Is mDraftDocument Then
+        feedback = "Aktifkan dokumen dan halaman draft sebelum kembali ke pengaturan."
+        Exit Function
+    End If
+    Set targetPage = doc.ActivePage
+    If targetPage.Index <> mDraftPageIndex Then
+        feedback = "Aktifkan halaman draft sebelum kembali ke pengaturan."
+        Exit Function
+    End If
+    If Not DraftPagePoseMatches(targetPage, doc.Unit) Then
+        feedback = UNDO_GUIDANCE
+        Exit Function
+    End If
+    If Not mDraft.UndoSourcesRestored(doc, targetPage) Then
+        feedback = UNDO_GUIDANCE
+        Exit Function
+    End If
+
+    AADebugWrite "Draft", "Sumber telah dipulihkan. Kembali ke Process."
+    Set mDraft = Nothing
+    Set mDraftReport = Nothing
+    Set mDraftDocument = Nothing
+    TryReturnToSettings = True
+    Exit Function
+
+CheckFailed:
+    feedback = "Gagal memeriksa pemulihan sumber. " & Err.Description
+End Function
+
+Private Function DraftPagePoseMatches(ByVal targetPage As Page, ByVal unit As cdrUnit) As Boolean
+    DraftPagePoseMatches = _
+        Abs(Application.ConvertUnits(targetPage.SizeWidth, unit, cdrMillimeter) - mDraftWidthMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(targetPage.SizeHeight, unit, cdrMillimeter) - mDraftHeightMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(targetPage.CenterX, unit, cdrMillimeter) - mDraftCenterXMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(targetPage.CenterY, unit, cdrMillimeter) - mDraftCenterYMM) <= 0.0001
+End Function
 
 Private Sub RestoreCancelledSelection(ByVal doc As Document, ByVal targetPage As Page, _
                                       ByRef ids() As Long, ByVal count As Long)

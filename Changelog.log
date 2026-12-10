@@ -372,4 +372,5 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 [Process dan Finalize]
 + Menambahkan Finalize pada tombol Process untuk membentuk grup akhir dari draft. Process menempatkan objek dan Finalize mengelompokkan susunan tanpa edit.
 + Menambahkan log eksperimen opsional untuk durasi dan hasil Process serta Finalize.
++ Menambahkan Undo Process untuk kembali ke pengaturan setelah susunan draft dibatalkan melalui History CorelDRAW.
 ~ Mengisi label awal Process saat form dibuka agar tetap terlihat saat caption kontrol di VBE kosong.

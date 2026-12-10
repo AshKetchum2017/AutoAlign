@@ -27,6 +27,7 @@ End Type
 
 ' Indeks Design dalam draft menjadi PairID jika slot Cut terdaftar.
 Private mDesigns() As AADraftMember, mCuts() As AADraftMember
+Private mUndoSources() As AADraftMember
 Private mCutSlots() As AADraftCutSlot
 Private mCount As Long, mCutCount As Long
 
@@ -37,6 +38,83 @@ End Property
 Friend Property Get CutCount() As Long
     CutCount = mCutCount
 End Property
+
+Friend Sub CaptureUndoSources(ByRef sourceShapes() As Shape)
+    Dim index As Long
+    ReDim mUndoSources(LBound(sourceShapes) To UBound(sourceShapes))
+    For index = LBound(sourceShapes) To UBound(sourceShapes)
+        CaptureMember mUndoSources(index), 0, index, sourceShapes(index)
+    Next index
+End Sub
+
+Friend Function UndoSourcesRestored(ByVal doc As Document, ByVal targetPage As Page) As Boolean
+    Dim byID As Object, copies As Object
+    Dim placed As Shape, source As Shape, pageItem As Page
+    Dim index As Long, unit As cdrUnit
+
+    On Error GoTo CheckFailed
+    unit = doc.Unit
+    Set byID = CreateObject("Scripting.Dictionary")
+    For Each placed In targetPage.Shapes
+        byID.Add CLng(placed.StaticID), placed
+    Next placed
+    For index = LBound(mUndoSources) To UBound(mUndoSources)
+        Set source = ResolveMember(mUndoSources(index), byID, unit)
+    Next index
+
+    Set copies = CreateObject("Scripting.Dictionary")
+    For index = 1 To mCount
+        AddUndoCopy copies, mDesigns(index)
+        If mCuts(index).Present Then AddUndoCopy copies, mCuts(index)
+    Next index
+    If copies.Count > 0 Then
+        For Each pageItem In doc.Pages
+            If ContainsUndoCopy(pageItem.Shapes, copies) Then Exit Function
+        Next pageItem
+        If ContainsUndoCopy(doc.MasterPage.Shapes, copies) Then Exit Function
+    End If
+    UndoSourcesRestored = True
+    Exit Function
+
+CheckFailed:
+    Select Case Err.Number
+        Case vbObjectError + 5243, vbObjectError + 5244, vbObjectError + 5245
+            Exit Function
+        Case Else
+            Err.Raise Err.Number, Err.Source, Err.Description
+    End Select
+End Function
+
+Private Sub AddUndoCopy(ByVal copies As Object, ByRef member As AADraftMember)
+    If member.StaticID <> mUndoSources(member.EntryIndex).StaticID Then _
+        copies(member.StaticID) = True
+End Sub
+
+Private Function ContainsUndoCopy(ByVal items As Shapes, ByVal copies As Object) As Boolean
+    Dim item As Shape, clip As PowerClip
+    For Each item In items
+        If copies.Exists(CLng(item.StaticID)) Then
+            ContainsUndoCopy = True
+            Exit Function
+        End If
+        If item.Type = cdrGroupShape Then
+            If ContainsUndoCopy(item.Shapes, copies) Then
+                ContainsUndoCopy = True
+                Exit Function
+            End If
+        End If
+        Set clip = Nothing
+        On Error Resume Next
+        Set clip = item.PowerClip
+        On Error GoTo 0
+        If Not clip Is Nothing Then
+            If ContainsUndoCopy(clip.Shapes, copies) Then
+                ContainsUndoCopy = True
+                Exit Function
+            End If
+        End If
+    Next item
+End Function
 
 Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape, _
                            ByVal entryCount As Long, ByVal settings As AASettings, _

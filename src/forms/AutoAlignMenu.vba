@@ -615,11 +615,10 @@ End Sub
 
 Private Sub UserForm_Initialize()
     Set mPresenter = New AAPresenter
-    AAUpdateProcessCaption
+    AAUpdateActionCaptions
     AAInitializeRotationEditor
     Set mDefaultPreferences = New AADefaultPreferences
     mDefaultPreferences.Load
-    cmdClose.Caption = "Close"
     mQuantityIndex = -1
     lbxObjects.MultiSelect = fmMultiSelectExtended
     mInputColor(1) = txbGapHorizontal.ForeColor
@@ -656,12 +655,20 @@ Private Sub cmdClear_Click()
 End Sub
 
 Private Sub cmdClose_Click()
+    Dim feedback As String
+
     If mProcessRunning Or AAProgressRunning Then
         If AAProgressRequestCancel() Then
             cmdClose.Caption = "Membatalkan..."
             cmdClose.enabled = False
             Me.Repaint
         End If
+        Exit Sub
+    End If
+    If mAreaEditing Then Exit Sub
+    If mPresenter.HasPendingDraft Then
+        If mPresenter.TryReturnToSettings(feedback) Then AAUpdateActionCaptions
+        If Len(feedback) > 0 Then MsgBox feedback, vbInformation, "Auto Align"
         Exit Sub
     End If
     Unload Me
@@ -830,7 +837,6 @@ Private Sub AARunMode(ByVal modelMode As Long, Optional ByVal finalize As Boolea
     AAProgressEnd completed
     AAUnlockInputs
     mProcessRunning = False
-    AAUpdateProcessCaption
     AAUpdateQuantityEditor
     On Error GoTo 0
     MRNotifyProcessTiming False
@@ -846,7 +852,6 @@ ProcessFailed:
     AAProgressEnd False
     AAUnlockInputs
     mProcessRunning = False
-    AAUpdateProcessCaption
     AAUpdateQuantityEditor
     MRNotifyProcessTiming False
     On Error GoTo 0
@@ -886,7 +891,7 @@ Private Sub AAUnlockInputs()
     Next i
     Set mLockedControls = Nothing
     Set mEnabledStates = Nothing
-    cmdClose.Caption = "Close"
+    AAUpdateActionCaptions
     cmdClose.enabled = True
 End Sub
 
@@ -898,11 +903,13 @@ Private Function AANeedsFinalizedDraft() As Boolean
     AANeedsFinalizedDraft = True
 End Function
 
-Private Sub AAUpdateProcessCaption()
+Private Sub AAUpdateActionCaptions()
     If mPresenter.HasPendingDraft Then
         cmdProcess.Caption = "Finalize"
+        cmdClose.Caption = "Undo Process"
     Else
         cmdProcess.Caption = "Process"
+        cmdClose.Caption = "Close"
     End If
 End Sub
 

@@ -21,6 +21,14 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     End If
 End Sub
 
+Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean
+    If Not HasPendingDraft Then Exit Function
+    If Not mDraftEngine.TryReturnToSettings(feedback) Then Exit Function
+    Set mDraftEngine = Nothing
+    mLastProcessCompleted = False
+    TryReturnToSettings = True
+End Function
+
 Public Property Get JobPreset() As AAJobPreset
     Set JobPreset = mJobPreset
 End Property
