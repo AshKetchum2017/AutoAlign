@@ -15,7 +15,7 @@ Sebagai pembanding fase 1, pada alur terintegrasi, `AAProcessEngine` memanggil `
 
 ### Fase 1 di source
 
-`cmdProcess` memakai label **Process** untuk menempatkan objek dan **Finalize** saat ada draft di form. Jika ingin langsung membentuk grup, klik **Finalize** setelah Process selesai. Finalize memeriksa identitas, layer, bounds, ukuran, dan rotasi anggota pada dokumen dan halaman draft. Kontrol **Close/Cancel** menangani penutupan saat draft kosong dan pembatalan saat operasi berjalan. Saat draft menunggu Finalize, **Undo Process** memeriksa pemulihan sumber setelah Undo dari History CorelDRAW dan membuka kembali pengaturan. Tombol **X** meminta konfirmasi jika draft aktif. Draft berada di memori form. Source fase ini berfokus pada susunan tanpa edit dan belum menyediakan sinkronisasi pose, deteksi edit kontur dengan bounds sama, atau override geometri.
+`cmdProcess` memakai label **Process** untuk menempatkan objek dan **Finalize** saat ada draft di form. Jika ingin langsung membentuk grup, klik **Finalize** setelah Process selesai. Finalize memeriksa identitas, layer, bounds, ukuran, dan rotasi anggota pada dokumen dan halaman draft. Kontrol **Close/Cancel** menangani penutupan saat draft kosong dan pembatalan saat operasi berjalan. Saat draft menunggu Finalize, **Undo Process** memeriksa pemulihan sumber setelah Undo dari History CorelDRAW dan membuka kembali pengaturan. Tombol **X** meminta konfirmasi jika draft aktif. Draft berada di memori form. Daftar Objects hanya-baca hingga Finalize atau Undo Process berhasil. Source fase ini berfokus pada susunan tanpa edit dan belum menyediakan sinkronisasi pose, deteksi edit kontur dengan bounds sama, atau override geometri.
 
 Process dan Finalize memakai CommandGroup masing-masing. Jika pemulihan sebagian diperlukan, periksa dokumen dan Undo perubahan Finalize sebelum mencoba kembali. Status dan durasi dapat dicatat dalam `experiment-v1.tsv` di `%LOCALAPPDATA%\RinCorelMacros\AutoAlign\Logs`; cara aktifkan ada di [README](../README.md#log-eksperimen).
 
@@ -24,6 +24,8 @@ Process dan Finalize memakai CommandGroup masing-masing. Jika pemulihan sebagian
 Draft menyimpan `PairID` per Design berpasangan, pose slot Cut relatif terhadap area, dan ID Cut fisik yang mewakilinya. Salinan template menyimpan acuan yang dipilih saat layout diperluas. Suppression antararea menyimpan hasil pencocokan slot setelah seluruh template cocok. Beberapa relasi dapat menunjuk Cut fisik yang sama, sementara grouping tetap memakai instance fisik yang dibuat oleh Process.
 
 `AADebugOn` menampilkan ringkasan `Draft links` untuk standalone, direct, shared, dan unresolved. `AADebugOn True` juga mencatat detail PairID dan Cut tujuan. Jika acuan fisik tidak dapat dibuktikan, relasi tetap unresolved. Fase ini mempertahankan alur grouping untuk draft tanpa edit. Sinkronisasi pose masuk fase edit manual.
+
+Redo CorelDRAW setelah Undo Process mengembalikan objek pada dokumen. Draft sesi sudah dilepas. Pemulihan metadata setelah Redo menjadi bagian dari pencocokan ulang lifecycle pada fase edit manual.
 
 ## Siklus draft untuk fase lanjutan
 

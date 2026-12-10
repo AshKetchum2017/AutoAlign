@@ -101,7 +101,13 @@ Public Function ObjectCutPartnerIDAt(ByVal index As Long) As Long
     ObjectCutPartnerIDAt = mStore.CutPartnerIDAt(index)
 End Function
 
+Private Sub RequireEditableObjects()
+    If HasPendingDraft Then Err.Raise vbObjectError + 5397, "AAPresenter", _
+        "Selesaikan Finalize atau Undo Process sebelum mengubah daftar Objects."
+End Sub
+
 Public Sub SetObjectCutPartner(ByVal index As Long, ByVal cutID As Long)
+    RequireEditableObjects
     mStore.SetCutPartnerAt index, cutID
 End Sub
 
@@ -154,6 +160,7 @@ Public Function ObjectRotationModeAt(ByVal index As Long) As Long
 End Function
 
 Public Sub SetObjectRotationMode(ByVal index As Long, ByVal mode As Long)
+    RequireEditableObjects
     mStore.SetRotationModeAt index, mode
 End Sub
 
@@ -166,6 +173,7 @@ Public Function ObjectQuantityTextAt(ByVal index As Long) As String
 End Function
 
 Public Sub SetObjectQuantityText(ByVal index As Long, ByVal valueText As String)
+    RequireEditableObjects
     mStore.SetQuantityTextAt index, valueText
 End Sub
 
@@ -174,11 +182,13 @@ Public Sub ValidateObjectQuantity(ByVal index As Long)
 End Sub
 
 Public Sub ClearObjects()
+    RequireEditableObjects
     mStore.Clear
     mLastProcessCompleted = False
 End Sub
 
 Public Sub RemoveObjectAt(ByVal index As Long)
+    RequireEditableObjects
     mStore.RemoveAt index
 End Sub
 
@@ -192,6 +202,7 @@ Public Sub RegisterSelected(ByVal roleLabel As String, ByRef feedback As String,
     feedback = vbNullString
     feedbackStyle = vbExclamation
     On Error GoTo RegisterFailed
+    RequireEditableObjects
     If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5310, _
         "AAPresenter", "Tidak ada dokumen aktif."
     Set doc = ActiveDocument
@@ -214,6 +225,7 @@ Public Sub RegisterSelectedPairs(ByRef feedback As String, ByRef feedbackStyle A
     feedback = vbNullString
     feedbackStyle = vbExclamation
     On Error GoTo RegisterFailed
+    RequireEditableObjects
     If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5310, _
         "AAPresenter", "Tidak ada dokumen aktif."
     Set doc = ActiveDocument

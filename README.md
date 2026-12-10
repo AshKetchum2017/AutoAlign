@@ -16,7 +16,7 @@ AutoAlign menyediakan mode **Minimum** dan **Medium**, model area **KissA**, **D
 | **Optimize** (`cmdOptimize`) | Group container susunan yang sudah ada. | Menggeser anggota untuk menyesuaikan gap atau merapatkan susunan, dengan jumlah dan rotasi tetap. Mendukung container Cut Line saja. |
 | **Periksa Susunan** (`cmdCheckLayout`) | Container hasil atau objek individual yang ingin diperiksa. | Membaca gap, collision, batas area, zona mark, dan pasangan. Tidak memperbaiki atau mengubah geometri. Mendukung Cut Line saja. |
 
-**Daftar Objects menentukan target Process, Optimize, dan Periksa Susunan.** Finalize memakai draft Process dalam sesi form. Selection Corel dipakai saat pendaftaran; berpindah selection setelah itu tidak mengganti isi daftar. Setelah Process, daftar sumber tidak otomatis menjadi daftar seluruh hasil. Untuk Optimize atau Periksa Susunan, kosongkan daftar dan daftarkan container hasil yang ingin ditangani, lalu tetapkan pasangan container-nya.
+**Daftar Objects menentukan target Process, Optimize, dan Periksa Susunan.** Finalize memakai draft Process dalam sesi form. Selama draft aktif, daftar Objects bisa dilihat dan diseleksi. Pendaftaran, hapus, pasangan, Quantity, dan rotasi per Design dapat diedit kembali setelah Finalize atau Undo Process berhasil. Selection Corel dipakai saat pendaftaran; berpindah selection setelah itu tidak mengganti isi daftar. Setelah Process, daftar sumber tidak otomatis menjadi daftar seluruh hasil. Untuk Optimize atau Periksa Susunan, kosongkan daftar dan daftarkan container hasil yang ingin ditangani, lalu tetapkan pasangan container-nya.
 
 ## Alur Singkat
 
@@ -316,6 +316,8 @@ Draft terikat pada form, dokumen, dan halaman Process. Finalize memeriksa identi
 ### Kembali ke pengaturan sebelum Finalize
 
 Jika ingin mencoba pengaturan lain, batalkan entri **Auto Align** milik Process dari History CorelDRAW. Periksa edit yang dilakukan setelah Process sebelum memilih sejauh mana Undo perlu diterapkan. Aktifkan dokumen dan halaman asal, lalu klik **Undo Process**. AutoAlign memeriksa posisi sumber dan salinan draft yang masih ada. Setelah pemeriksaan lolos, tombol kembali menjadi **Process** dan pengaturan serta daftar Objects tetap tersedia.
+
+Redo di CorelDRAW setelah **Undo Process** mengembalikan objek susunan di lembar kerja. **Finalize** hanya tersedia untuk draft yang masih aktif di sesi form. Jika langsung menekan **Process**, objek sumber yang dipakai berpindah ke susunan baru dan salinan dari susunan lama tetap di tempatnya. Untuk menyusun ulang tanpa menyisakan susunan lama, batalkan dulu hasil Redo di lembar kerja.
 
 ### Optimize susunan yang sudah ada
 

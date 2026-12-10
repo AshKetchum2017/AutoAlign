@@ -33,6 +33,7 @@ Private Sub cmbCutPartner_Change()
     Dim i As Long, cutID As Long
     If mProcessRunning Or mUpdatingPair Or mUpdatingQuantity Or mUpdatingRotation Then Exit Sub
     If mPresenter Is Nothing Then Exit Sub
+    If mPresenter.HasPendingDraft Then Exit Sub
     If cmbCutPartner.ListIndex < 0 Then Exit Sub
     cutID = CLng(cmbCutPartner.List(cmbCutPartner.ListIndex, 1))
     If cutID < 0 Then Exit Sub ' Status Campuran/hilang bukan pilihan pasangan.
@@ -103,7 +104,7 @@ Private Sub AAUpdatePairEditor()
     Else
         cmbCutPartner.ListIndex = -1
     End If
-    cmbCutPartner.enabled = (designCount > 0)
+    cmbCutPartner.enabled = (designCount > 0 And Not mPresenter.HasPendingDraft)
     cmbCutPartner.ControlTipText = "Pasangan untuk Design terpilih; Ctrl/Shift untuk mengatur beberapa Design."
     cmdSelectPair.enabled = (designCount = 1)
     cmdSelectPair.ControlTipText = "Pilih satu baris Design untuk menyeleksi Design beserta Cut Line-nya di dokumen."
@@ -114,6 +115,7 @@ Private Sub cmbRotation_Change()
     Dim i As Long, mode As Long
     If mProcessRunning Or mUpdatingRotation Or mUpdatingQuantity Or mUpdatingPair Then Exit Sub
     If mPresenter Is Nothing Then Exit Sub
+    If mPresenter.HasPendingDraft Then Exit Sub
     If Not IsArray(mRotationModes) Then Exit Sub
     If cmbRotation.ListIndex < LBound(mRotationModes) Or _
        cmbRotation.ListIndex > UBound(mRotationModes) Then Exit Sub
@@ -171,7 +173,7 @@ Private Sub AAUpdateRotationEditor()
         End If
     Next i
     mUpdatingRotation = True
-    cmbRotation.enabled = hasDesign
+    cmbRotation.enabled = (hasDesign And Not mPresenter.HasPendingDraft)
     lblRotation.Caption = "Rotasi Design"
     If hasDesign And Not mixed Then
         cmbRotation.ListIndex = -1
@@ -595,6 +597,8 @@ Private Sub txbQuantity_Change()
 
     If mProcessRunning Then Exit Sub
     If mUpdatingHint Or mUpdatingQuantity Or mQuantityIndex < 0 Then Exit Sub
+    If mPresenter Is Nothing Then Exit Sub
+    If mPresenter.HasPendingDraft Then Exit Sub
     On Error GoTo InvalidQuantity
     mUpdatingQuantity = True
     For i = 0 To lbxObjects.ListCount - 1
@@ -615,7 +619,7 @@ End Sub
 
 Private Sub UserForm_Initialize()
     Set mPresenter = New AAPresenter
-    AAUpdateActionCaptions
+    AAUpdateDraftControls
     AAInitializeRotationEditor
     Set mDefaultPreferences = New AADefaultPreferences
     mDefaultPreferences.Load
@@ -649,7 +653,7 @@ Private Sub UserForm_Initialize()
 End Sub
 
 Private Sub cmdClear_Click()
-    If mProcessRunning Then Exit Sub
+    If mProcessRunning Or mPresenter.HasPendingDraft Then Exit Sub
     mPresenter.ClearObjects
     AARefreshObjects
 End Sub
@@ -667,7 +671,10 @@ Private Sub cmdClose_Click()
     End If
     If mAreaEditing Then Exit Sub
     If mPresenter.HasPendingDraft Then
-        If mPresenter.TryReturnToSettings(feedback) Then AAUpdateActionCaptions
+        If mPresenter.TryReturnToSettings(feedback) Then
+            AAUpdateDraftControls
+            AAUpdateQuantityEditor
+        End If
         If Len(feedback) > 0 Then MsgBox feedback, vbInformation, "Auto Align"
         Exit Sub
     End If
@@ -704,7 +711,7 @@ End Sub
 Private Sub cmdRemove_Click()
     Dim i As Long
 
-    If mProcessRunning Then Exit Sub
+    If mProcessRunning Or mPresenter.HasPendingDraft Then Exit Sub
     For i = lbxObjects.ListCount - 1 To 0 Step -1
         If lbxObjects.selected(i) Then mPresenter.RemoveObjectAt i
     Next i
@@ -715,6 +722,7 @@ Private Sub cmdPair_Click()
     Dim feedback As String, feedbackStyle As VbMsgBoxStyle
     If mProcessRunning Or AAProgressRunning Then Exit Sub
     If mPresenter Is Nothing Then Exit Sub
+    If mPresenter.HasPendingDraft Then Exit Sub
     mPresenter.RegisterSelectedPairs feedback, feedbackStyle
     AARefreshObjects
     If Len(feedback) > 0 Then MsgBox feedback, feedbackStyle, "Auto Align"
@@ -798,7 +806,7 @@ Private Sub AAUpdateQuantityEditor()
         mHintActive(5) = False
         txbQuantity.ForeColor = mInputColor(5)
     End If
-    txbQuantity.enabled = (mQuantityIndex >= 0)
+    txbQuantity.enabled = (mQuantityIndex >= 0 And Not mPresenter.HasPendingDraft)
     If mQuantityIndex >= 0 And Not mixedQuantity Then
         txbQuantity.text = commonText
     Else
@@ -891,7 +899,7 @@ Private Sub AAUnlockInputs()
     Next i
     Set mLockedControls = Nothing
     Set mEnabledStates = Nothing
-    AAUpdateActionCaptions
+    AAUpdateDraftControls
     cmdClose.enabled = True
 End Sub
 
@@ -903,8 +911,15 @@ Private Function AANeedsFinalizedDraft() As Boolean
     AANeedsFinalizedDraft = True
 End Function
 
-Private Sub AAUpdateActionCaptions()
-    If mPresenter.HasPendingDraft Then
+Private Sub AAUpdateDraftControls()
+    Dim editable As Boolean
+    editable = Not mPresenter.HasPendingDraft
+    cmdSetDesign.enabled = editable
+    cmdSetCutLine.enabled = editable
+    cmdPair.enabled = editable
+    cmdRemove.enabled = editable
+    cmdClear.enabled = editable
+    If Not editable Then
         cmdProcess.Caption = "Finalize"
         cmdClose.Caption = "Undo Process"
     Else
@@ -1167,6 +1182,7 @@ Private Sub AARegisterObjects(ByVal roleLabel As String)
     Dim feedback As String
     Dim feedbackStyle As VbMsgBoxStyle
 
+    If mPresenter.HasPendingDraft Then Exit Sub
     mPresenter.RegisterSelected roleLabel, feedback, feedbackStyle
     AARefreshObjects
     If Len(feedback) > 0 Then MsgBox feedback, feedbackStyle, "Auto Align"
