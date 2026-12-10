@@ -233,6 +233,10 @@ Baseline `/5877` di `tests/edge-row-run/case-07-page-3-with-mark.txt` menyediaka
 
 **Status 20 November.** Uji Corel Minimum dan Medium dengan 16 zona Custom selesai pada Case_07 `/5877`. Kesetaraan hasil Minimum dan pengukuran tahap mark pada konfigurasi tersebut dicatat di Development.log. Medium menjadi kontrol jalur bersama.
 
+#### Increment O3: batas gabungan pada pencarian translasi mark
+
+`FindAreaShift` memakai ekstrem footprint gabungan untuk mengecek batas area pada setiap offset. Uji adaptasi mempertahankan verdict, offset, dan jumlah pemeriksaan overlap. Uji Corel berikut membandingkan Case_07 dengan seri blocker 20 November, dengan satu kontrol KissA untuk allowance. Status dan rincian pembanding dicatat di Development.log.
+
 ### O4 — quota, blok dan refill
 
 Bedakan trial kapasitas, optimasi quota akhir, blok per Design, refill append-only, susun ulang filler, refill final, serta refill area independen. Gunakan jumlah/alokasi dan kerapian sebagai pembanding bersama waktu.

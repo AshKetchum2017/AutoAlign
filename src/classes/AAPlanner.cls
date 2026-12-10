@@ -2436,11 +2436,8 @@ Private Function FindAreaShift(ByVal footprints As Collection, _
     useLastBlocker = (settings.ModelMode = AA_MODEL_CUSTOM And forbidden.Count > 1 And markCache Is Nothing)
     bestX = 0#
     bestY = 0#
-    If AreaShiftFits(footprints, markFootprints, 0#, 0#, forbidden, settings, 0#, markCache, _
-                     useLastBlocker, lastBlocker, blockerChecks, blockerRejects) Then
-        found = True
-        GoTo SearchFinished
-    End If
+    ' Semua footprint memakai offset yang sama. Ekstrem gabungan cukup
+    ' untuk memeriksa batas area pada setiap probe.
     Set footprint = footprints(1)
     leftX = footprint.leftX
     bottomY = footprint.bottomY
@@ -2452,6 +2449,11 @@ Private Function FindAreaShift(ByVal footprints As Collection, _
         If footprint.rightX > rightX Then rightX = footprint.rightX
         If footprint.topY > topY Then topY = footprint.topY
     Next footprint
+    If AreaShiftFits(leftX, bottomY, rightX, topY, markFootprints, 0#, 0#, forbidden, settings, _
+                     0#, markCache, useLastBlocker, lastBlocker, blockerChecks, blockerRejects) Then
+        found = True
+        GoTo SearchFinished
+    End If
     ' Ruang ini hanya untuk translasi: ukuran kelompok sendiri wajib muat
     ' di area nominal, sehingga allowance tidak membuka kapasitas baru.
     If rightX - leftX > settings.AreaWidthMM + 2# * AA_EDGE_TOLERANCE_MM Or _
@@ -2468,8 +2470,9 @@ Private Function FindAreaShift(ByVal footprints As Collection, _
             If distance >= bestDistance Then Exit For
             probes = probes + 1
             If probes > AA_MAX_SHIFT_PROBES_PER_AREA Then GoTo SearchFinished
-            If AreaShiftFits(footprints, markFootprints, xs(i), ys(j), forbidden, settings, _
-                             areaAllowance, markCache, useLastBlocker, lastBlocker, blockerChecks, blockerRejects) Then
+            If AreaShiftFits(leftX, bottomY, rightX, topY, markFootprints, xs(i), ys(j), _
+                             forbidden, settings, areaAllowance, markCache, useLastBlocker, _
+                             lastBlocker, blockerChecks, blockerRejects) Then
                 found = True
                 bestDistance = distance
                 bestX = xs(i)
@@ -2532,7 +2535,8 @@ Private Sub BuildShiftValues(ByVal minimum As Double, ByVal maximum As Double, _
     Next i
 End Sub
 
-Private Function AreaShiftFits(ByVal footprints As Collection, _
+Private Function AreaShiftFits(ByVal leftX As Double, ByVal bottomY As Double, _
+                               ByVal rightX As Double, ByVal topY As Double, _
                                ByVal markFootprints As Collection, _
                                ByVal dx As Double, ByVal dy As Double, _
                                ByVal forbidden As Collection, _
@@ -2540,14 +2544,10 @@ Private Function AreaShiftFits(ByVal footprints As Collection, _
                                ByVal markCache As Object, ByVal useLastBlocker As Boolean, _
                                ByRef lastBlocker As AAGeometry, ByRef blockerChecks As Long, _
                                ByRef blockerRejects As Long) As Boolean
-    Dim footprint As AAGeometry
-
-    For Each footprint In footprints
-        If footprint.leftX + dx < -areaAllowance - AA_EDGE_TOLERANCE_MM Or _
-           footprint.bottomY + dy < -areaAllowance - AA_EDGE_TOLERANCE_MM Or _
-           footprint.rightX + dx > settings.AreaWidthMM + areaAllowance + AA_EDGE_TOLERANCE_MM Or _
-           footprint.topY + dy > settings.AreaHeightMM + areaAllowance + AA_EDGE_TOLERANCE_MM Then Exit Function
-    Next footprint
+    If leftX + dx < -areaAllowance - AA_EDGE_TOLERANCE_MM Or _
+       bottomY + dy < -areaAllowance - AA_EDGE_TOLERANCE_MM Or _
+       rightX + dx > settings.AreaWidthMM + areaAllowance + AA_EDGE_TOLERANCE_MM Or _
+       topY + dy > settings.AreaHeightMM + areaAllowance + AA_EDGE_TOLERANCE_MM Then Exit Function
     ' Batas area selalu diperiksa ulang: allowance tidak menjadi bagian cache mark.
     If useLastBlocker Then
         AreaShiftFits = CustomShiftMarksFit(markFootprints, dx, dy, forbidden, lastBlocker, _
