@@ -124,7 +124,7 @@ Untuk setiap baseline:
 
 Setiap tahap mencatat status direncanakan, diimplementasikan menunggu uji, diterima pada kasus tertentu, atau ditunda beserta alasannya. Penambahan roadmap ini tidak menandai B1–B5 selesai dan tidak mengesahkan Optimize untuk seluruh bentuk.
 
-README menjelaskan fitur yang tersedia. Roadmap ini menyimpan arah dan keputusan terbuka; [Idea.log](../Idea.log) menjadi indeks tindak lanjut, sedangkan [Development.log](../Development.log) menyimpan investigasi dan bukti. Jangan menduplikasi seluruh riwayat ke tiap dokumen.
+README menjelaskan fitur yang tersedia. Roadmap ini menyimpan arah dan keputusan terbuka; `../../Idea.log` menjadi indeks tindak lanjut, sedangkan `../../Development.log` menyimpan investigasi dan bukti. Jangan menduplikasi seluruh riwayat ke tiap dokumen.
 
 | Tanggal | Keputusan arah |
 | --- | --- |

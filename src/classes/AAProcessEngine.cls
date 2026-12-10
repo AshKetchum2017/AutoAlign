@@ -1,6 +1,17 @@
 Option Explicit
 
 Private mProductionReport As AAProductionReport
+Private mDraft As AAResultBuilder, mDraftReport As AAProductionReport
+Private mDraftDocument As Document, mDraftPageIndex As Long
+Private mDraftWidthMM As Double, mDraftHeightMM As Double
+Private mDraftCenterXMM As Double, mDraftCenterYMM As Double
+Private mDraftStartedAt As Date, mDraftLayoutMode As Long, mDraftModelMode As Long
+Private mExperimentID As String
+Private mFinalizeGroupOpen As Boolean
+
+Friend Property Get HasPendingDraft() As Boolean
+    HasPendingDraft = Not mDraft Is Nothing
+End Property
 
 Public Property Get ProductionReport() As AAProductionReport
     Set ProductionReport = mProductionReport
@@ -59,12 +70,17 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     Dim perfStarted As Double, perfStage As String
     Dim productionDraft As AAProductionReport, startedAt As Date
     Dim cutModels As Object, cutKey As String, cutModelIndex As Long
+    Dim placementStarted As Double, placementMS As Long, runStarted As Double, runStatus As String
 
+    If HasPendingDraft Then Err.Raise vbObjectError + 5392, "AAProcessEngine", _
+        "Selesaikan draft aktif sebelum menjalankan Process."
     Set mProductionReport = Nothing
     startedAt = Now
     feedback = vbNullString
     feedbackStyle = vbExclamation
     On Error GoTo RunFailed
+    mExperimentID = AAExperimentStart()
+    runStarted = Timer
     AAProgressStage "Memeriksa input"
     AADebugProcessStart layoutMode, modelMode
     perfStage = "Setup"
@@ -76,6 +92,8 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
         AADebugWrite "Process", "stopped: no registered objects"
         AADebugStageEnd perfStage, perfStarted
         AADebugPerfFinish "stopped"
+        AAExperimentWrite mExperimentID, "process", "blocked", layoutMode, modelMode, _
+            0, 0, runStarted, 0, 0, 0
         Exit Sub
     End If
 
@@ -120,7 +138,7 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
         If sourceShapes(entryIndex) Is Nothing Then
             If lastProcessCompleted Then Err.Raise vbObjectError + 5317, _
                 "AAProcessEngine", _
-                "Undo susunan sebelumnya satu kali sebelum mencoba mode lain."
+                "Batalkan Finalize dan Process yang sudah dijalankan sampai objek sumber kembali tersedia."
             Err.Raise vbObjectError + 5313, "AAProcessEngine", _
                 "Obj. ID: /" & CStr(objects.StaticIDAt(entryIndex)) & _
                 " tidak ditemukan pada halaman sumber. Perbarui daftar."
@@ -280,27 +298,29 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
         pageSizeChanged = False
     End If
 
-    operation = "menyiapkan tool untuk pengelompokan hasil"
+    operation = "menyiapkan tool untuk memilih draft"
     If Application.ActiveTool <> cdrToolPick Then
         Application.ActiveTool = cdrToolPick
         If Application.ActiveTool <> cdrToolPick Then Err.Raise _
             vbObjectError + 5332, "AAProcessEngine", _
             "Pick Tool tidak dapat diaktifkan untuk mengelompokkan hasil."
     End If
-    operation = "membuat dan mengelompokkan hasil"
+    operation = "membuat draft"
     Set productionDraft = New AAProductionReport
     productionDraft.Configure objects, settings, layoutMode, doc.Name, targetPage.Index, _
         startedAt, (cutCount = 1 And designCount > 1)
     mutationStarted = True
     Set builder = New AAResultBuilder
-    perfStage = "Build and group results"
+    perfStage = "Build draft"
     perfStarted = AADebugPerfBegin()
-    Set resultSelection = builder.Build(plan, sourceShapes, entryCount, settings, _
+    placementStarted = Timer
+    Set resultSelection = builder.PlaceDraft(plan, sourceShapes, entryCount, settings, _
         originalCenterX, originalCenterY, sharedCutOwnerIndex, productionDraft)
-    operation = "memilih group hasil"
+    placementMS = AAExperimentElapsedMS(placementStarted)
+    operation = "memilih objek draft"
     resultSelection.CreateSelection
     AADebugStageEnd perfStage, perfStarted
-    AADebugMemory "After build and group results"
+    AADebugMemory "After build draft"
     perfStage = vbNullString
     lastProcessCompleted = True
 
@@ -326,10 +346,21 @@ CleanExit:
     perfStage = vbNullString
     AADebugPerfFinish "OK"
     AADebugWrite "Process", "OK"
-    ' Publikasi hanya sesudah build, pemulihan unit, dan EndCommandGroup berhasil.
-    If Not productionDraft Is Nothing Then
-        productionDraft.Complete Now
-        Set mProductionReport = productionDraft
+    ' Draft dipublikasikan setelah penempatan dan penutupan CommandGroup berhasil.
+    If Not builder Is Nothing Then
+        Set mDraft = builder
+        Set mDraftReport = productionDraft
+        Set mDraftDocument = doc
+        mDraftPageIndex = targetPage.Index
+        mDraftWidthMM = originalPageWidth: mDraftHeightMM = originalPageHeight
+        mDraftCenterXMM = originalCenterX: mDraftCenterYMM = originalCenterY
+        mDraftStartedAt = startedAt
+        mDraftLayoutMode = layoutMode: mDraftModelMode = modelMode
+        AAExperimentWrite mExperimentID, "process", "draft_ready", layoutMode, modelMode, _
+            builder.DesignCount, builder.CutCount, runStarted, placementMS, 0, 0
+    Else
+        AAExperimentWrite mExperimentID, "process", "no_layout", layoutMode, modelMode, _
+            0, 0, runStarted, 0, 0, 0
     End If
     Exit Sub
 
@@ -380,6 +411,10 @@ RunFailed:
     End If
     On Error GoTo 0
 
+    runStatus = "failed"
+    If cancelled Then runStatus = "cancelled"
+    AAExperimentWrite mExperimentID, "process", runStatus, layoutMode, modelMode, _
+        0, 0, runStarted, placementMS, 0, errorNumber
     If cancelled Then
         AADebugPerfFinish "CANCELLED; completed checks only"
         lastProcessCompleted = False
@@ -408,6 +443,101 @@ RunFailed:
         feedback = feedback & vbCrLf & _
             "Periksa hasil di dokumen sebelum melanjutkan."
     End If
+End Sub
+
+Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
+                         ByRef feedbackStyle As VbMsgBoxStyle)
+    Dim doc As Document, targetPage As Page, unit As cdrUnit
+    Dim designs() As Shape, cuts() As Shape, resultSelection As ShapeRange
+    Dim started As Double, groupingStarted As Double, groupingMS As Long
+    Dim mutationStarted As Boolean, attemptStarted As Boolean
+    Dim errorNumber As Long, status As String
+    Dim designCount As Long, cutCount As Long
+
+    completed = False
+    feedback = vbNullString
+    feedbackStyle = vbExclamation
+    If Not HasPendingDraft Then Exit Sub
+    started = Timer
+    designCount = mDraft.DesignCount: cutCount = mDraft.CutCount
+    On Error GoTo FinalizeFailed
+    If mFinalizeGroupOpen Then Err.Raise vbObjectError + 5393, "AAProcessEngine", _
+        "CommandGroup Finalize sebelumnya belum tertutup. Periksa dokumen sebelum melanjutkan."
+    AAProgressStage "Memeriksa draft", "Design dan Cut Line", 0, designCount
+    If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5310, _
+        "AAProcessEngine", "Tidak ada dokumen aktif."
+    Set doc = ActiveDocument
+    If Not doc Is mDraftDocument Then Err.Raise vbObjectError + 5394, "AAProcessEngine", _
+        "Aktifkan dokumen draft sebelum Finalize."
+    Set targetPage = doc.ActivePage
+    If targetPage.Index <> mDraftPageIndex Then Err.Raise vbObjectError + 5395, "AAProcessEngine", _
+        "Aktifkan halaman draft sebelum Finalize."
+    unit = doc.Unit
+    If Abs(Application.ConvertUnits(targetPage.SizeWidth, unit, cdrMillimeter) - mDraftWidthMM) > 0.0001 Or _
+       Abs(Application.ConvertUnits(targetPage.SizeHeight, unit, cdrMillimeter) - mDraftHeightMM) > 0.0001 Or _
+       Abs(Application.ConvertUnits(targetPage.CenterX, unit, cdrMillimeter) - mDraftCenterXMM) > 0.0001 Or _
+       Abs(Application.ConvertUnits(targetPage.CenterY, unit, cdrMillimeter) - mDraftCenterYMM) > 0.0001 Then _
+        Err.Raise vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
+    mDraft.ResolveDraft targetPage, unit, designs, cuts
+    AAProgressCheckCancelled
+
+    If Application.ActiveTool <> cdrToolPick Then
+        Application.ActiveTool = cdrToolPick
+        If Application.ActiveTool <> cdrToolPick Then Err.Raise vbObjectError + 5332, _
+            "AAProcessEngine", "Pick Tool tidak dapat diaktifkan untuk mengelompokkan hasil."
+    End If
+    doc.BeginCommandGroup "Auto Align Finalize"
+    mFinalizeGroupOpen = True
+    attemptStarted = True
+    groupingStarted = Timer
+    Set resultSelection = mDraft.GroupDraft(designs, cuts, mutationStarted)
+    groupingMS = AAExperimentElapsedMS(groupingStarted)
+    resultSelection.CreateSelection
+    AAProgressCheckCancelled
+    AAProgressBeginCleanup
+    doc.EndCommandGroup
+    mFinalizeGroupOpen = False
+
+    mDraftReport.Complete Now
+    Set mProductionReport = mDraftReport
+    Set mDraftReport = Nothing
+    Set mDraft = Nothing
+    Set mDraftDocument = Nothing
+    completed = True
+    AAExperimentWrite mExperimentID, "finalize", "finalized", mDraftLayoutMode, mDraftModelMode, _
+        designCount, cutCount, started, groupingMS, DateDiff("s", mDraftStartedAt, Now), 0
+    Exit Sub
+
+FinalizeFailed:
+    errorNumber = Err.Number
+    feedback = Err.Description
+    status = "blocked"
+    If attemptStarted Then status = "failed"
+    If errorNumber = AA_ERROR_CANCELLED Then status = "cancelled"
+    AAProgressBeginCleanup (errorNumber = AA_ERROR_CANCELLED)
+    ' Draft tetap disimpan. Jangan Undo perubahan sebelumnya ketika Cancel
+    ' terjadi sebelum grouping menghasilkan perubahan pada dokumen.
+    If attemptStarted And mFinalizeGroupOpen Then
+        On Error Resume Next
+        Err.Clear
+        doc.EndCommandGroup
+        If Err.Number = 0 Then mFinalizeGroupOpen = False
+        On Error GoTo 0
+    End If
+    If mFinalizeGroupOpen Then
+        feedbackStyle = vbCritical
+        feedback = feedback & vbCrLf & "CommandGroup belum tertutup. Periksa dokumen dan Undo."
+        status = "recovery"
+    ElseIf mutationStarted Then
+        feedbackStyle = vbCritical
+        feedback = feedback & vbCrLf & _
+            "Jika hasil berubah sebagian, Undo Auto Align Finalize sebelum mencoba lagi."
+        status = "recovery"
+    ElseIf errorNumber = AA_ERROR_CANCELLED Then
+        feedback = vbNullString
+    End If
+    AAExperimentWrite mExperimentID, "finalize", status, mDraftLayoutMode, mDraftModelMode, _
+        designCount, cutCount, started, groupingMS, 0, errorNumber
 End Sub
 
 Private Sub RestoreCancelledSelection(ByVal doc As Document, ByVal targetPage As Page, _

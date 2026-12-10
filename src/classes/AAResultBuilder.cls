@@ -1,34 +1,48 @@
 Option Explicit
 
-Private Const AA_GROUP_GAP_MM As Double = 50#
+Private Const AA_DRAFT_TOLERANCE_MM As Double = 0.0001
+Private Const AA_DRAFT_ANGLE_TOLERANCE As Double = 0.000001
 
-Public Function Build(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape, _
-                      ByVal entryCount As Long, ByVal settings As AASettings, _
-                      ByVal pageCenterX As Double, ByVal pageCenterY As Double, _
-                      Optional ByVal sharedCutOwnerIndex As Long = -1, _
-                      Optional ByVal productionReport As AAProductionReport = Nothing) As ShapeRange
-    Dim placements As Collection
-    Dim placement As AAPlacement
-    Dim designs() As Shape
-    Dim cuts() As Shape
-    Dim used() As Boolean
-    Dim originalAngles() As Double
+Private Type AADraftMember
+    Present As Boolean
+    StaticID As Long
+    LayerIndex As Long
+    LayerName As String
+    AreaIndex As Long
+    EntryIndex As Long
+    LeftMM As Double
+    TopMM As Double
+    WidthMM As Double
+    HeightMM As Double
+    Angle As Double
+End Type
+
+Private mDesigns() As AADraftMember, mCuts() As AADraftMember
+Private mCount As Long, mCutCount As Long
+
+Friend Property Get DesignCount() As Long
+    DesignCount = mCount
+End Property
+
+Friend Property Get CutCount() As Long
+    CutCount = mCutCount
+End Property
+
+Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape, _
+                           ByVal entryCount As Long, ByVal settings As AASettings, _
+                           ByVal pageCenterX As Double, ByVal pageCenterY As Double, _
+                           ByVal sharedCutOwnerIndex As Long, _
+                           ByVal productionReport As AAProductionReport) As ShapeRange
+    Dim placements As Collection, placement As AAPlacement
+    Dim design As Shape, cut As Shape, result As ShapeRange
+    Dim used() As Boolean, originalAngles() As Double
     Dim i As Long
-    Dim j As Long
-    Dim sourceBuckets As Object
-    Dim parentBuckets As Object
-    Dim sourceOrder As Collection
-    Dim parentOrder As Collection
-    Dim sourceBucket As AAGroupBucket
-    Dim parentBucket As AAGroupBucket
-    Dim key As Variant
-    Dim result As ShapeRange
-    Dim cutParent As AAGroupBucket
-    Dim designParent As AAGroupBucket
 
     Set placements = plan.Placements
-    ReDim designs(1 To placements.Count)
-    ReDim cuts(1 To placements.Count)
+    mCount = placements.Count
+    ReDim mDesigns(1 To mCount)
+    ReDim mCuts(1 To mCount)
+    Set result = New ShapeRange
     ReDim used(0 To entryCount - 1)
     ReDim originalAngles(0 To entryCount - 1)
     For i = 0 To entryCount - 1
@@ -39,40 +53,112 @@ Public Function Build(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape,
     For i = 1 To placements.Count
         AAProgressStep i - 1, placements.Count
         Set placement = placements(i)
-        Set designs(i) = TakeShape(sourceShapes(placement.DesignIndex), _
+        Set design = TakeShape(sourceShapes(placement.DesignIndex), _
             used(placement.DesignIndex))
-        OrientAndPlace designs(i), placement, False, originalAngles(placement.DesignIndex), _
+        OrientAndPlace design, placement, False, originalAngles(placement.DesignIndex), _
             settings, pageCenterX, pageCenterY
+        CaptureMember mDesigns(i), placement.AreaIndex, placement.DesignIndex, design
+        result.Add design
 
         If placement.CutIndex >= 0 And placement.CreatesCutLine And _
            (sharedCutOwnerIndex < 0 Or placement.DesignIndex = sharedCutOwnerIndex) Then
-            Set cuts(i) = TakeShape(sourceShapes(placement.CutIndex), _
+            Set cut = TakeShape(sourceShapes(placement.CutIndex), _
                 used(placement.CutIndex))
-            OrientAndPlace cuts(i), placement, True, originalAngles(placement.CutIndex), _
+            OrientAndPlace cut, placement, True, originalAngles(placement.CutIndex), _
                 settings, pageCenterX, pageCenterY
+            CaptureMember mCuts(i), placement.AreaIndex, placement.CutIndex, cut
+            result.Add cut
+            mCutCount = mCutCount + 1
         End If
+        productionReport.RecordCreated placement, mCuts(i).Present
     Next i
 
     AAProgressStep placements.Count, placements.Count
+    Set PlaceDraft = result
+End Function
+
+Private Sub CaptureMember(ByRef member As AADraftMember, ByVal areaIndex As Long, _
+                          ByVal entryIndex As Long, ByVal placed As Shape)
+    member.Present = True
+    member.StaticID = placed.StaticID
+    member.LayerIndex = placed.Layer.Index
+    member.LayerName = placed.Layer.Name
+    member.AreaIndex = areaIndex
+    member.EntryIndex = entryIndex
+    ' Process sudah memakai mm saat instance dibuat.
+    member.LeftMM = placed.LeftX
+    member.TopMM = placed.TopY
+    member.WidthMM = placed.SizeWidth
+    member.HeightMM = placed.SizeHeight
+    member.Angle = placed.RotationAngle
+End Sub
+
+Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
+                        ByRef designs() As Shape, ByRef cuts() As Shape)
+    Dim byID As Object, placed As Shape, i As Long
+    Set byID = CreateObject("Scripting.Dictionary")
+    ReDim designs(1 To mCount)
+    ReDim cuts(1 To mCount)
+    For Each placed In targetPage.Shapes
+        AAProgressPulse
+        byID.Add CLng(placed.StaticID), placed
+    Next placed
+    For i = 1 To mCount
+        AAProgressStep i - 1, mCount
+        Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
+        If mCuts(i).Present Then Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
+    Next i
+    AAProgressStep mCount, mCount
+End Sub
+
+Private Function ResolveMember(ByRef member As AADraftMember, ByVal byID As Object, _
+                               ByVal unit As cdrUnit) As Shape
+    Dim placed As Shape
+    If Not byID.Exists(member.StaticID) Then Err.Raise vbObjectError + 5243, _
+        "AAResultBuilder", "Objek draft /" & CStr(member.StaticID) & _
+        " tidak ditemukan di tingkat atas halaman. Periksa Undo atau pulihkan susunan draft."
+    Set placed = byID(member.StaticID)
+    If Not placed.Layer.Editable Then Err.Raise vbObjectError + 5244, _
+        "AAResultBuilder", "Layer objek draft /" & CStr(member.StaticID) & " tidak dapat diedit."
+    If placed.Layer.Index <> member.LayerIndex Or placed.Layer.Name <> member.LayerName Or _
+       Abs(Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter) - member.LeftMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.TopY, unit, cdrMillimeter) - member.TopMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.SizeWidth, unit, cdrMillimeter) - member.WidthMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.SizeHeight, unit, cdrMillimeter) - member.HeightMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(placed.RotationAngle - member.Angle) > AA_DRAFT_ANGLE_TOLERANCE Then Err.Raise _
+        vbObjectError + 5245, "AAResultBuilder", "Objek draft /" & CStr(member.StaticID) & _
+        " berubah. Pulihkan posisi, ukuran, rotasi, dan layer sebelum Finalize."
+    Set ResolveMember = placed
+End Function
+
+Friend Function GroupDraft(ByRef designs() As Shape, ByRef cuts() As Shape, _
+                           ByRef mutationStarted As Boolean) As ShapeRange
+    Dim i As Long, j As Long
+    Dim sourceBuckets As Object, parentBuckets As Object
+    Dim sourceOrder As Collection, parentOrder As Collection
+    Dim sourceBucket As AAGroupBucket, parentBucket As AAGroupBucket
+    Dim key As Variant, result As ShapeRange
+    Dim cutParent As AAGroupBucket, designParent As AAGroupBucket
+
     AAProgressStage "Mengelompokkan hasil"
     ' Pertahankan layer sumber; koreksi hanya pasangan dengan urutan terbalik.
-    For i = 1 To placements.Count
+    For i = 1 To mCount
         AAProgressPulse
-        If Not cuts(i) Is Nothing Then AAOrderPlacementPair designs(i), cuts(i)
+        If Not cuts(i) Is Nothing Then
+            mutationStarted = True
+            AAOrderPlacementPair designs(i), cuts(i)
+        End If
     Next i
 
     Set sourceBuckets = CreateObject("Scripting.Dictionary")
     Set sourceOrder = New Collection
-    For i = 1 To placements.Count
+    For i = 1 To mCount
         AAProgressPulse
-        Set placement = placements(i)
-        AddToBucket sourceBuckets, sourceOrder, placement.AreaIndex, _
-            placement.DesignIndex, AA_ROLE_DESIGN, designs(i)
+        AddToBucket sourceBuckets, sourceOrder, mDesigns(i).AreaIndex, _
+            mDesigns(i).EntryIndex, AA_ROLE_DESIGN, designs(i)
         If Not cuts(i) Is Nothing Then _
-            AddToBucket sourceBuckets, sourceOrder, placement.AreaIndex, _
-                placement.CutIndex, AA_ROLE_CUT_LINE, cuts(i)
-        If Not productionReport Is Nothing Then _
-            productionReport.RecordCreated placement, Not (cuts(i) Is Nothing)
+            AddToBucket sourceBuckets, sourceOrder, mCuts(i).AreaIndex, _
+                mCuts(i).EntryIndex, AA_ROLE_CUT_LINE, cuts(i)
     Next i
 
     Set parentBuckets = CreateObject("Scripting.Dictionary")
@@ -80,6 +166,7 @@ Public Function Build(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape,
     For Each key In sourceOrder
         AAProgressPulse
         Set sourceBucket = sourceBuckets(CStr(key))
+        mutationStarted = True
         sourceBucket.Finish True
         AddToBucket parentBuckets, parentOrder, sourceBucket.AreaIndex, _
             -1, sourceBucket.RoleLabel, sourceBucket.Result
@@ -109,7 +196,7 @@ Public Function Build(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape,
         End If
     Next key
 
-    Set Build = result
+    Set GroupDraft = result
 End Function
 
 Private Function TakeShape(ByVal sourceShape As Shape, ByRef alreadyUsed As Boolean) As Shape

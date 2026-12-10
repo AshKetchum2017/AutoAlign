@@ -1,7 +1,6 @@
 # Ignore all of this files in the project directory
 test/
 tests/
-l1-run/
 *.env
 *.exe
 *.log
@@ -15,11 +14,12 @@ l1-run/
 # Include Changelog to be tracked by git
 !Changelog.log
 !README.md
-!ROADMAP-Maximum.md
-!ROADMAP-Optimization.md
-!ROADMAP-Optimize.md
+!/docs/ROADMAP-Maximum.md
+!/docs/ROADMAP-Optimization.md
+!/docs/ROADMAP-Optimize.md
+!/docs/ROADMAP-Finishing.md
 !/docs/algorithm-references.md
-!/ROADMAP-Finishing.md
+/docs/local/
 
 # Ignore specific files in the project directory
 AutoAlignWizard.bas

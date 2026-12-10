@@ -1,6 +1,6 @@
 # Rancangan Finishing AutoAlign
 
-**Status rancangan · 8 Desember 2026.** Tombol **Finishing** direncanakan untuk mengambil alih pengelompokan akhir dari **Process**. Tujuannya agar susunan dapat disunting sebelum Design disinkronkan ke pola dan hasil dibentuk menjadi grup produksi. Catatan pengembang di luar repo ditulis sebagai path relatif dari folder AutoAlign. Catatan awal ada di `../TombolBaru.md` dan pertimbangan lanjutan ada di `../PertimbanganTombolBaru.md`.
+**Fase 1 di source · 10 Desember 2026.** Tombol **Finalize** mengambil alih pengelompokan akhir dari **Process**. Tujuannya agar susunan dapat disunting sebelum Design disinkronkan ke pola dan hasil dibentuk menjadi grup produksi. Catatan pengembang di luar repo ditulis sebagai path relatif dari folder docs. Catatan awal ada di `local/TombolBaru.md` dan pertimbangan lanjutan ada di `local/PertimbanganTombolBaru.md`.
 
 ## Alur dari Process ke Finishing
 
@@ -9,16 +9,22 @@
 | **Process** | Hitung dan tempatkan instance Design dan Cut Line sambil mempertahankan aturan planner, Quantity, pairing, dan suppression Cut bersama. Catat susunan serta pasangan yang dihasilkan. Hasil masuk tahap edit sebelum pengelompokan akhir. |
 | **Edit manual** | Pengguna dapat menyesuaikan posisi atau rotasi sesuai workflow. Dalam opsi edit ringan, pengguna memindahkan Cut Line atau proxy sebagai acuan dan Design aktual menyusul saat Finishing. Preview pada mode ini menampilkan acuan yang sudah bergerak. |
 | **Optimize dan Refill** bila digunakan | Dalam alur Finishing, operasi ini membaca `Editable Draft` terbaru. Refill memvalidasi geometri yang relevan sebelum menambah objek dan mengikuti kontrak sumber, orientasi, serta gerak lokal yang sudah direncanakan. [Rancangan Optimize dan Refill](ROADMAP-Optimize.md). |
-| **Finishing** | Cocokkan kembali instance aktual, hitung transformasi akhir, dan periksa susunan yang akan diterapkan. Tangani hasil pemeriksaan sesuai pilihan pengguna, lalu sinkronkan pasangan yang berubah dalam satu batch. Bentuk grup Design dan Cut Line per area sesuai layer dan aturan urutan hasil. |
+| **Finalize** | Cocokkan kembali instance aktual, hitung transformasi akhir, dan periksa susunan yang akan diterapkan. Tangani hasil pemeriksaan sesuai pilihan pengguna, lalu sinkronkan pasangan yang berubah dalam satu batch. Bentuk grup Design dan Cut Line per area sesuai layer dan aturan urutan hasil. |
 
-Pada source saat ini, `AAProcessEngine` memanggil `AAResultBuilder.Build` untuk membuat dan menempatkan instance, membentuk subgroup sumber dan container per role, menata urutan objek, serta menyiapkan laporan produksi. Optimize dan Periksa Susunan membaca hierarki hasil tersebut. Rancangan perlu menentukan cara kedua fitur membaca draft sebelum grup dibentuk dan kapan laporan produksi diperbarui. [Process](src/classes/AAProcessEngine.cls) · [Builder](src/classes/AAResultBuilder.cls) · [Optimize](src/classes/AAOptimizeLayout.cls) · [Periksa Susunan](src/classes/AAInspectionEngine.cls).
+Sebagai pembanding fase 1, pada alur terintegrasi, `AAProcessEngine` memanggil `AAResultBuilder.Build` untuk membuat dan menempatkan instance, membentuk subgroup sumber dan container per role, menata urutan objek, serta menyiapkan laporan produksi. Optimize dan Periksa Susunan membaca hierarki hasil tersebut. Rancangan perlu menentukan cara kedua fitur membaca draft sebelum grup dibentuk dan kapan laporan produksi diperbarui. [Process](../src/classes/AAProcessEngine.cls) · [Builder](../src/classes/AAResultBuilder.cls) · [Optimize](../src/classes/AAOptimizeLayout.cls) · [Periksa Susunan](../src/classes/AAInspectionEngine.cls).
 
-## Siklus draft
+### Fase 1 di source
+
+`cmdProcess` memakai label **Process** untuk menempatkan objek dan **Finalize** saat ada draft di form. Jika ingin langsung membentuk grup, klik **Finalize** setelah Process selesai. Finalize memeriksa identitas, layer, bounds, ukuran, dan rotasi anggota pada dokumen dan halaman draft. Kontrol **Close/Cancel** tetap menangani penutupan dan pembatalan. Close meminta konfirmasi jika draft aktif. Draft berada di memori form. Source fase ini berfokus pada susunan tanpa edit dan belum menyediakan sinkronisasi pose, deteksi edit kontur dengan bounds sama, atau override geometri.
+
+Process dan Finalize memakai CommandGroup masing-masing. Jika pemulihan sebagian diperlukan, periksa dokumen dan Undo perubahan Finalize sebelum mencoba kembali. Status dan durasi dapat dicatat dalam `experiment-v1.tsv` di `%LOCALAPPDATA%\RinCorelMacros\AutoAlign\Logs`; cara aktifkan ada di [README](../README.md#log-eksperimen). Kesetaraan hasil dan perilaku Undo/Redo masih menunggu pengujian CorelDRAW.
+
+## Siklus draft untuk fase lanjutan
 
 | Status | Peralihan |
 | --- | --- |
 | `Idle` | Process yang berhasil membuat `Editable Draft`. |
-| `Editable Draft` | Pengguna dapat mengedit susunan. Finishing masuk ke `Validating` dengan snapshot draft terbaru. |
+| `Editable Draft` | Pengguna dapat mengedit susunan. Finalize masuk ke `Validating` dengan snapshot draft terbaru. |
 | `Validating` | Hasil tanpa warning atau error masuk ke `Ready to Apply`. Warning atau error yang menghalangi Apply masuk ke `Needs Correction`. |
 | `Needs Correction` | Koreksi manual atau otomatis kembali ke `Editable Draft` dan memerlukan validasi ulang. Konfirmasi override hanya untuk warning dan membawa snapshot yang sama ke `Ready to Apply`. |
 | `Ready to Apply` | Apply masuk ke `Applying` setelah snapshot dan referensi dikonfirmasi masih sesuai. Perubahan setelah validasi membatalkan hasil dan mengembalikan draft ke `Editable Draft`. |
@@ -26,13 +32,13 @@ Pada source saat ini, `AAProcessEngine` memanggil `AAResultBuilder.Build` untuk 
 | `Recovery Required` | Pulihkan atau rekonsiliasi perubahan parsial dan verifikasi objek aktual sebelum draft bisa diedit kembali. CommandGroup menyediakan satu unit Undo. Prosedur recovery perlu diuji tersendiri. |
 | `Finalized` | Draft ini sudah selesai. Klik ulang dicegah agar sinkronisasi dan grouping hanya diterapkan sekali. |
 
-Pembatalan sebelum Apply mengembalikan kontrol ke draft yang bisa diedit. Setelah Undo/Redo, periksa ulang kecocokan status draft dengan objek aktual sebelum mengizinkan operasi lanjutan. Referensi diagram lokal R1 ada di `../R1_Gambar ChatGPT 8 Des 2026, 11.47.41.svg`.
+Pembatalan sebelum Apply mengembalikan kontrol ke draft yang bisa diedit. Setelah Undo/Redo, periksa ulang kecocokan status draft dengan objek aktual sebelum mengizinkan operasi lanjutan. Referensi diagram lokal R1 ada di `local/R1_Gambar ChatGPT 8 Des 2026, 11.47.41.svg`.
 
 ## Relasi Design dan Cut Line
 
-`PairID` adalah identitas satu relasi antara instance Design dan slot Cut yang diikutinya. Satu Cut fisik dapat dirujuk oleh beberapa relasi. Untuk template Cut bersama antar area, draft perlu membedakan ID Cut fisik dari identitas slot pada masing-masing area atau container. Simpan identitas job, dokumen, halaman, peran, sumber, dan layer agar grup bisa direkonstruksi. [Suppression template Cut](src/classes/AAProcessEngine.cls).
+`PairID` adalah identitas satu relasi antara instance Design dan slot Cut yang diikutinya. Satu Cut fisik dapat dirujuk oleh beberapa relasi. Untuk template Cut bersama antar area, draft perlu membedakan ID Cut fisik dari identitas slot pada masing-masing area atau container. Simpan identitas job, dokumen, halaman, peran, sumber, dan layer agar grup bisa direkonstruksi. [Suppression template Cut](../src/classes/AAProcessEngine.cls).
 
-Pada tahap awal, edit independen yang membuat kaitan Design dengan slot Cut ambigu menjadi `Blocking Error`. Pemisahan relasi merupakan tindakan eksplisit karena dapat menambah Cut fisik. Referensi diagram lokal R2 ada di `../R2_Gambar ChatGPT 8 Des 2026, 11.48.03.svg`.
+Pada tahap awal, edit independen yang membuat kaitan Design dengan slot Cut ambigu menjadi `Blocking Error`. Pemisahan relasi merupakan tindakan eksplisit karena dapat menambah Cut fisik. Referensi diagram lokal R2 ada di `local/R2_Gambar ChatGPT 8 Des 2026, 11.48.03.svg`.
 
 ### Transformasi relatif dan sinkronisasi tertunda
 
@@ -66,7 +72,7 @@ Untuk warning, pengguna memilih salah satu tindakan berikut.
 
 | Fase | Sasaran | Kriteria awal |
 | --- | --- | --- |
-| 1 · Pemisahan Process–Finishing | Pisahkan penempatan dan grouping pada builder. | Finishing langsung setelah Process menghasilkan susunan, hierarki, layer, Z-order, dan alokasi Cut yang setara dengan hasil saat ini. |
+| 1 · Pemisahan Process–Finishing | Pisahkan penempatan dan grouping pada builder. | Finalize langsung setelah Process menghasilkan susunan, hierarki, layer, Z-order, dan alokasi Cut yang setara dengan hasil saat ini. |
 | 2 · Pelacakan draft dan relasi | Tetapkan identitas, pose, dan metadata untuk rekonstruksi grup. | Standalone, Design/Cut satu-per-satu, dan template Cut bersama antar area atau container dapat dikenali dan dipetakan ulang. |
 | 3 · Edit manual | Baca perubahan aktual dan sinkronkan pose akhir. | Uji translasi dan rotasi dengan pivot berbeda, pembatalan, kegagalan parsial, serta Undo/Redo terpisah untuk Process dan Finishing. Usulan awalnya satu langkah Undo untuk Apply Finishing. |
 | 4 · Validasi dan resolusi | Terapkan tingkat temuan, koreksi lokal, dan override warning. | Uji koreksi dan validasi ulang, snapshot kedaluwarsa saat Apply, blocking error, serta pencegahan Apply ganda. |

@@ -5,6 +5,21 @@ Private mLastProcessCompleted As Boolean
 Private mCustomArea As AACustomArea
 Private mProductionReport As AAProductionReport
 Private mJobPreset As AAJobPreset
+Private mDraftEngine As AAProcessEngine
+
+Friend Property Get HasPendingDraft() As Boolean
+    If Not mDraftEngine Is Nothing Then HasPendingDraft = mDraftEngine.HasPendingDraft
+End Property
+
+Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
+                         ByRef feedbackStyle As VbMsgBoxStyle)
+    If Not HasPendingDraft Then Exit Sub
+    mDraftEngine.FinalizeDraft completed, feedback, feedbackStyle
+    If completed Then
+        Set mProductionReport = mDraftEngine.ProductionReport
+        Set mDraftEngine = Nothing
+    End If
+End Sub
 
 Public Property Get JobPreset() As AAJobPreset
     Set JobPreset = mJobPreset
@@ -209,12 +224,13 @@ Public Sub RunLayout(ByVal modelMode As Long, ByVal areaWidthText As String, _
                      Optional ByVal layoutMode As Long = AA_MODE_MINIMUM)
     Dim engine As AAProcessEngine
 
+    If HasPendingDraft Then Err.Raise vbObjectError + 5392, "AAPresenter", _
+        "Selesaikan draft aktif sebelum menjalankan Process."
     Set engine = New AAProcessEngine
     engine.Run mStore, modelMode, areaWidthText, areaHeightText, _
         horizontalGapText, verticalGapText, _
         mLastProcessCompleted, feedback, feedbackStyle, layoutMode, mCustomArea, mJobPreset
-    ' Gagal/Cancel tidak mengganti catatan sukses sebelumnya.
-    If Not engine.ProductionReport Is Nothing Then Set mProductionReport = engine.ProductionReport
+    If engine.HasPendingDraft Then Set mDraftEngine = engine
 End Sub
 
 Public Sub OptimizeLayout(ByVal modelMode As Long, ByVal areaWidthText As String, _

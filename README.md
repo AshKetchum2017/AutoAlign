@@ -10,11 +10,12 @@ AutoAlign menyediakan mode **Minimum** dan **Medium**, model area **KissA**, **D
 
 | Operasi | Input di `lbxObjects` | Perilaku |
 | --- | --- | --- |
-| **Process** (`cmdProcess`) | Design sumber dan Cut Line jika digunakan. | Membuat susunan dari sumber, menggandakan objek sesuai Quantity, dan mengelompokkan hasil. Memerlukan sedikitnya satu Design. |
+| **Process** (`cmdProcess`) | Design sumber dan Cut Line jika digunakan. | Membuat draft Design dan Cut Line sesuai Quantity. Memerlukan sedikitnya satu Design. |
+| **Finalize** (label draft di `cmdProcess`) | Draft dari Process. | Memeriksa objek draft dan membentuk grup akhir. |
 | **Optimize** (`cmdOptimize`) | Group container susunan yang sudah ada. | Menggeser anggota untuk menyesuaikan gap atau merapatkan susunan, dengan jumlah dan rotasi tetap. Mendukung container Cut Line saja. |
 | **Periksa Susunan** (`cmdCheckLayout`) | Container hasil atau objek individual yang ingin diperiksa. | Membaca gap, collision, batas area, zona mark, dan pasangan. Tidak memperbaiki atau mengubah geometri. Mendukung Cut Line saja. |
 
-**Daftar Objects menentukan target ketiga operasi.** Selection Corel dipakai saat pendaftaran; berpindah selection setelah itu tidak mengganti isi daftar. Setelah Process, daftar sumber tidak otomatis menjadi daftar seluruh hasil. Untuk Optimize atau Periksa Susunan, kosongkan daftar dan daftarkan container hasil yang ingin ditangani, lalu tetapkan pasangan container-nya.
+**Daftar Objects menentukan target Process, Optimize, dan Periksa Susunan.** Finalize memakai draft Process dalam sesi form. Selection Corel dipakai saat pendaftaran; berpindah selection setelah itu tidak mengganti isi daftar. Setelah Process, daftar sumber tidak otomatis menjadi daftar seluruh hasil. Untuk Optimize atau Periksa Susunan, kosongkan daftar dan daftarkan container hasil yang ingin ditangani, lalu tetapkan pasangan container-nya.
 
 ## Alur Singkat
 
@@ -22,8 +23,8 @@ AutoAlign menyediakan mode **Minimum** dan **Medium**, model area **KissA**, **D
 2. Daftarkan objek melalui `cmdSetDesign` dan, jika digunakan, `cmdSetCutLine`. Untuk mendaftarkan sekaligus memasangkan, seleksi Design satu per satu, pilih Cut Line terakhir, lalu tekan `cmdPair`.
 3. Pilih Design pada daftar, lalu tentukan **Pasangan Cut Line**, **Quantity**, dan **Rotasi Design** sesuai kebutuhan.
 4. Pilih **KissA**, **DieA**, atau **Custom**, kemudian **Minimum** atau **Medium**. Atur Area dan Gap H/V.
-5. Jalankan `cmdProcess`, tunggu sampai selesai, lalu periksa susunan pada dokumen.
-6. Untuk pemeriksaan hasil, daftarkan container hasil dan jalankan **Periksa Susunan**. Untuk mencoba Process lain dengan daftar sumber yang sama, lakukan **Undo sekali** sebelum memproses kembali.
+5. Klik **Process** untuk menempatkan objek. Setelah tombol menampilkan **Finalize**, klik untuk membentuk grup akhir. Gunakan susunan draft tanpa edit.
+6. Untuk pemeriksaan hasil, daftarkan container hasil dan jalankan **Periksa Susunan**. Untuk mencoba Process lain dengan sumber yang sama, Undo Finalize dan Process sampai objek sumber kembali tersedia.
 
 Nilai awal form adalah **KissA** dan **Minimum**. **Maximum** (`optMaximum`) dinonaktifkan. Optimize masih dalam tahap pengembangan; periksa hasilnya sebelum digunakan untuk produksi.
 
@@ -289,25 +290,27 @@ Indikator progres tampil tanpa perlu mengaktifkan Debug:
 | --- | --- |
 | `lblProgressStage` | Tahap yang sedang berjalan, seperti membaca geometri, mencari susunan, merapatkan, atau mengelompokkan hasil. |
 | `lblProgressDetail` | Detail pekerjaan, kelompok Quantity, nomor percobaan/pola, atau jumlah yang sudah diproses. |
-| `lblProgressTime` | Durasi Process dalam format menit:detik. |
+| `lblProgressTime` | Durasi operasi aktif dalam format menit:detik. |
 | `frmProgress` dan `lblProgressFill` | Bar aktivitas atau progres tahap yang sedang berjalan. |
 
 Saat pencarian susunan, bar bergerak sebagai indikator aktivitas; bar ini **bukan persentase keseluruhan Process**. Pada tahap yang mempunyai total, seperti membaca geometri dan membuat objek hasil, isi bar mengikuti jumlah yang telah diproses.
 
 Pembaruan panel dan pemrosesan event memakai interval 200 ms pada checkpoint. Operasi CorelDRAW yang sedang berjalan dapat membuat jeda aktual lebih panjang.
 
-Process, Optimize, dan Periksa Susunan memakai panel progres serta mekanisme Cancel yang sama. Selama operasi, input form dan interaksi dengan jendela dokumen dinonaktifkan sementara. Tombol **Close** berubah menjadi **Cancel** untuk meminta pembatalan. Permintaan diproses pada checkpoint berikutnya; operasi CorelDRAW yang sedang berjalan perlu selesai terlebih dahulu. Selama pemulihan, tombol menampilkan **Membatalkan...**. Saat pembatalan, Process mencoba membatalkan perubahan melalui Undo dan Optimize mencoba memulihkan posisi. Form tetap terbuka dan tombol kembali menjadi **Close** setelah cleanup. Jika pemulihan tidak lengkap, ikuti pesan yang meminta pemeriksaan dokumen atau Undo. Periksa Susunan menghasilkan laporan berstatus belum selesai. Saat tidak ada proses berjalan, **Close** menutup form.
+Process, Finalize, Optimize, dan Periksa Susunan memakai panel progres serta mekanisme Cancel yang sama. Selama operasi, input form dan interaksi dengan jendela dokumen dinonaktifkan sementara. Tombol **Close** berubah menjadi **Cancel** untuk meminta pembatalan. Permintaan diproses pada checkpoint berikutnya; operasi CorelDRAW yang sedang berjalan perlu selesai terlebih dahulu. Selama pemulihan, tombol menampilkan **Membatalkan...**. Saat pembatalan, Process mencoba membatalkan perubahan melalui Undo dan Optimize mencoba memulihkan posisi. Form tetap terbuka dan tombol kembali menjadi **Close** setelah cleanup. Jika pemulihan tidak lengkap, ikuti pesan yang meminta pemeriksaan dokumen atau Undo. Periksa Susunan menghasilkan laporan berstatus belum selesai. Saat tidak ada operasi berjalan, **Close** menutup form. Jika draft aktif, Close meminta konfirmasi. Objek tetap berada di dokumen saat draft dilepas.
 
 ### Hasil, Layer, dan Undo
 
 - Area pertama mengacu pada pusat halaman asli. Area tambahan ditempatkan ke kanan pada **halaman yang sama**, dengan jarak antartepi area **50 mm**.
 - Objek sumber digunakan sebagai hasil pertama, lalu diduplikasi untuk slot berikutnya.
-- Hasil digroup menurut area, sumber, peran, dan layer; Design dan Cut Line tetap terpisah.
+- Finalize membentuk grup menurut area, sumber, peran, dan layer. Design dan Cut Line tetap terpisah.
 - Layer sumber dipertahankan dengan koreksi urutan pasangan bila diperlukan. Jika keduanya bernama `Layer n` dan nomor layer Cut Line lebih kecil, Design/Cut Line ditukar layernya. Pada penamaan lain, layer Cut Line dapat dipindahkan ke atas layer Design. Cut Line pada layer yang sama ditempatkan di depan Design.
 - Urutan anggota group mengikuti urutan penempatan.
-- Group hasil menjadi selection aktif. Process mengaktifkan **Pick Tool**, termasuk jika dijalankan saat **Shape Tool** aktif.
-- Gunakan **Undo sekali** untuk membatalkan hasil Process sebelum mencoba mode lain dengan daftar sumber yang sama.
+- Process memilih instance draft. Finalize memilih grup hasil. Kedua operasi memakai **Pick Tool**.
+- Process dan Finalize memakai CommandGroup terpisah. Undo Finalize mengembalikan objek sebelum grouping. Undo Process juga jika ingin mengulang dari sumber asli. Setelah Finalize berhasil, draft sesi dilepas.
 - Satuan dokumen dan ruler yang dipakai sementara dipulihkan setelah Process.
+
+Draft terikat pada form, dokumen, dan halaman Process. Finalize memeriksa identitas, posisi, ukuran, rotasi, dan layer. Fase ini memakai draft tanpa edit. Sinkronisasi pasangan dan deteksi edit kontur dengan bounds yang sama masih direncanakan. Jika Cancel atau error menyisakan grup parsial, periksa Undo sebelum mencoba kembali.
 
 ### Optimize susunan yang sudah ada
 
@@ -351,7 +354,7 @@ Cancel, geometri gagal dibaca, ID hilang, daftar tumpang tindih, pasangan ambigu
 
 ## Menyiapkan Hasil untuk Optimize atau Pemeriksaan
 
-1. Selesaikan Process dan pertahankan struktur group hasilnya.
+1. Selesaikan Process dan Finalize, lalu pertahankan struktur grup hasilnya.
 2. Tekan `cmdClear` untuk mengosongkan daftar sumber. Tindakan ini tidak menghapus objek di dokumen.
 3. Daftarkan container Design hasil melalui `cmdSetDesign`, lalu container Cut Line melalui `cmdSetCutLine` jika digunakan. Untuk Cut Line saja, cukup daftarkan container Cut Line.
 4. Pilih setiap Design pada daftar dan tetapkan pasangan **container Cut Line** yang sesuai. Hubungan sumber tidak diteruskan otomatis ke ID container hasil.
@@ -362,15 +365,15 @@ Jangan mendaftarkan container bersamaan dengan anggotanya. Untuk memeriksa banya
 
 ## Ringkasan Hasil Produksi
 
-Sesudah **Process** berhasil, tekan **Ringkasan Hasil** (`cmdProductionSummary`) untuk membuka `ProductionSummary`. Dialog tidak muncul otomatis. Ringkasan berisi jumlah Design per sumber dan per area, total Design, total Cut Line fisik, jumlah area hasil, serta total per sumber termasuk Design dengan hasil nol.
+Sesudah **Finalize** berhasil, tekan **Ringkasan Hasil** (`cmdProductionSummary`) untuk membuka `ProductionSummary`. Dialog tidak muncul otomatis. Ringkasan berisi jumlah Design per sumber dan per area, total Design, total Cut Line fisik, jumlah area hasil, serta total per sumber termasuk Design dengan hasil nol.
 
 Kolom Design/Cut Line memakai **ID sumber saat Process**, bukan ID setiap duplikat. Pada satu Cut Line bersama, hubungan pasangan tetap ditampilkan pada setiap Design, tetapi total Cut Line hanya menghitung objek fisik yang dibuat. Jumlah area menghitung area hasil yang terisi, bukan jumlah lembar bahan. Persentase pemakaian bahan dan limbah tidak dihitung.
 
-Detail mencatat nama dokumen, halaman, waktu selesai, durasi Process hingga pemulihan dokumen, model/mode, ukuran area penuh dan setelah margin, Gap H/V input/default, serta margin/zona Custom. Pengecualian gap default rectangle tajam preset tetap berlaku. Durasi beresolusi detik dan tidak mencakup waktu membaca dialog.
+Detail mencatat nama dokumen, halaman, waktu selesai, durasi dari awal Process sampai Finalize selesai, termasuk jeda antar klik, model/mode, ukuran area penuh dan setelah margin, Gap H/V input/default, serta margin/zona Custom. Pengecualian gap default rectangle tajam preset tetap berlaku. Durasi beresolusi detik dan tidak mencakup waktu membaca dialog.
 
 **Salin Ringkasan** menyalin ringkasan, tabel dan detail ke clipboard sebagai teks. Tutup dialog untuk melanjutkan penggunaan AA.
 
-Laporan adalah catatan Process terakhir yang berhasil **selama sesi form AA masih terbuka**. Clear Objects, perubahan input, berpindah dokumen, Optimize, Undo, dan edit manual tidak memperbarui catatan tersebut; periksa nama dokumen dan waktu pencatatannya. Process gagal, dibatalkan, atau tanpa hasil tidak mengganti catatan sukses sebelumnya. Menutup form utama mengakhiri sesi; ringkasan tidak disimpan ke registry atau CDR. Ringkasan bukan hasil Check Layout dan tidak menyatakan susunan sudah bebas collision.
+Laporan adalah catatan Finalize terakhir yang berhasil **selama sesi form AA masih terbuka**. Clear Objects, perubahan input, berpindah dokumen, Optimize, Undo, dan edit manual tidak memperbarui catatan tersebut; periksa nama dokumen dan waktu pencatatannya. Hanya Finalize yang berhasil menerbitkan ringkasan baru. Menutup form utama mengakhiri sesi; ringkasan tidak disimpan ke registry atau CDR. Ringkasan bukan hasil Check Layout dan tidak menyatakan susunan sudah bebas collision.
 
 ## Preset Pekerjaan Bernama
 
@@ -424,7 +427,7 @@ Repository menyediakan code-behind UserForm, Class Module, dan Standard Module. 
 | CommandButton | `cmdDefaultSetting` | Membuka DefaultSettings. |
 | CommandButton | `cmdCustomMarginSettings` | Membuka editor margin dan zona Custom. |
 | CommandButton | `cmdProcess`, `cmdOptimize`, `cmdCheckLayout` | Process, Optimize, dan **Periksa Susunan**. |
-| CommandButton | `cmdProductionSummary` | Caption **Ringkasan Hasil**; membuka catatan Process terakhir yang berhasil. |
+| CommandButton | `cmdProductionSummary` | Caption **Ringkasan Hasil**; membuka catatan Finalize terakhir yang berhasil. |
 | CommandButton | `cmdJobPresets` | Caption **Preset Pekerjaan**; menyimpan/menerapkan konfigurasi bernama. |
 | CommandButton | `cmdClose` | Close/Cancel sesuai status operasi. |
 | Frame | `frmProgress` | Area bar progres. |
@@ -514,6 +517,7 @@ Tambahkan dua Class Module headerless **AAJobPreset** dan **AAJobPresetStore** d
 | `src/modules/AAAlgorithm.bas` | Konstanta serta aturan layer dan Z-Order. |
 | `src/modules/AADebug.bas` | Debug, profiling, dan diagnostik memori. |
 | `src/modules/AAGapBenchmark.bas` | Benchmark diagnostik dua rumus jarak segmen melalui Immediate Window. Import sebagai Standard Module bernama `AAGapBenchmark`. |
+| `src/modules/AAExperimentLog.bas` | Log eksperimen Process dan Finalize tanpa Debug. Import sebagai Standard Module. |
 | `src/modules/AAProgress.bas` | Indikator tahap/detail/durasi, pembaruan bar, serta penguncian sementara jendela dokumen saat Process. |
 | `src/modules/MRTargetBridge.bas` | Membuka form melalui `OpenMacro` dan menghubungkan callback MacroRunner. |
 | [Changelog.log](Changelog.log) | Riwayat perubahan. |
@@ -616,9 +620,9 @@ AADebugOff
 ## Status dan Batasan
 
 - Process menyediakan mode **Minimum** dan **Medium**. `optMaximum` dinonaktifkan. Optimize bersifat eksperimental; periksa hasil pemadatannya sebelum digunakan.
-- Rencana pengembangan Maximum dan pemilihan kandidat tersimpan dalam [Roadmap Maximum](ROADMAP-Maximum.md). Dokumen tersebut menjelaskan scope yang direncanakan, bukan fitur yang sudah tersedia.
-- Arah pengukuran dan optimasi performa Medium beserta helper bersama tersimpan dalam [Roadmap Optimasi](ROADMAP-Optimization.md). Atribusi trial kuota serta keluarga refill tersedia pada debug ringkas; alokasi komputasi adaptif mengikuti tahap rencana tersendiri. Prioritas dan tahapannya dapat direvisi mengikuti hasil pengukuran serta perubahan planner.
-- Rencana pengembangan tombol Optimize dan Refill container tersimpan dalam [Roadmap Optimize](ROADMAP-Optimize.md), mencakup ZigZag Minimum, pengukuran biaya Medium, serta dependensi Maximum. Dokumen tersebut menjelaskan rencana, bukan fitur Refill yang sudah tersedia.
+- Rencana pengembangan Maximum dan pemilihan kandidat tersimpan dalam [Roadmap Maximum](docs/ROADMAP-Maximum.md). Dokumen tersebut menjelaskan scope yang direncanakan, bukan fitur yang sudah tersedia.
+- Arah pengukuran dan optimasi performa Medium beserta helper bersama tersimpan dalam [Roadmap Optimasi](docs/ROADMAP-Optimization.md). Atribusi trial kuota serta keluarga refill tersedia pada debug ringkas; alokasi komputasi adaptif mengikuti tahap rencana tersendiri. Prioritas dan tahapannya dapat direvisi mengikuti hasil pengukuran serta perubahan planner.
+- Rencana pengembangan tombol Optimize dan Refill container tersimpan dalam [Roadmap Optimize](docs/ROADMAP-Optimize.md), mencakup ZigZag Minimum, pengukuran biaya Medium, serta dependensi Maximum. Dokumen tersebut menjelaskan rencana, bukan fitur Refill yang sudah tersedia.
 - Perencanaan dibatasi hingga **5000 objek per sumber**; satu Cut Line bersama juga mempunyai batas jumlah terkait.
 - Sumber harus mempunyai ukuran yang valid dan kurva yang dapat dibaca. Pada group yang perlu dibaca geometrinya, anggota tanpa kurva dapat menyebabkan validasi gagal.
 - Daftar mempertahankan ID sumber. Jika sumber dihapus, dipindah, atau berubah struktur, pulihkan sumber atau daftarkan ulang sebelum Process.
@@ -627,7 +631,19 @@ AADebugOff
 - Optimize dan Periksa Susunan membaca struktur container tertentu; keduanya tidak menelusuri group manual dengan kedalaman sembarang.
 - Hasil bergantung pada bentuk, jumlah sumber, model area, gap, Quantity, dan batas pencarian. Pencarian heuristik tidak menjamin nesting optimum.
 
+Rencana lanjutan tercatat di [Roadmap Finishing](docs/ROADMAP-Finishing.md).
+
 Untuk detail metode yang dipakai planner dan sumber pendukungnya, lihat [Referensi Algoritma AutoAlign](docs/algorithm-references.md).
+
+## Log eksperimen
+
+Gunakan perintah berikut di Immediate Window VBE untuk mengaktifkan log.
+
+```vb
+SaveSetting "RinCorelMacros", "AutoAlignExperiment", "Enabled", "1"
+```
+
+Set nilainya menjadi `"0"` untuk mematikan logging. Engine menulis satu baris per percobaan Process atau Finalize ke `%LOCALAPPDATA%\RinCorelMacros\AutoAlign\Logs\experiment-v1.tsv`. Buka folder tersebut dari address bar File Explorer. Log mencatat ID job, mode, jumlah Design dan Cut fisik, status, serta durasi penempatan atau grouping. Kode layout 4 dan 5 berarti Minimum dan Medium. Kode model 1, 2, dan 3 berarti Custom, KissA, dan DieA. Kolom `ready_seconds` pada Finalize sukses mengukur waktu sejak Process dimulai, termasuk jeda sebelum Finalize. Logging dapat berjalan saat Debug nonaktif.
 
 ## Lisensi dan Masukan
 

@@ -75,9 +75,9 @@ Cache AA memakai ulang hasil gap satu pasangan ketika identitas dan orientasi ko
 
 ### Tersedia di Git
 
-- [Roadmap Optimasi](../ROADMAP-Optimization.md) mencatat baseline performa, trial kuota, dan pengukuran keluarga strategi refill.
-- [Roadmap Maximum](../ROADMAP-Maximum.md) mencatat rencana pencarian dan pemilihan kandidat untuk mode Maximum.
-- [Roadmap Optimize](../ROADMAP-Optimize.md) mencatat rencana pemadatan dan pengisian celah pada container yang sudah ada.
+- [Roadmap Optimasi](ROADMAP-Optimization.md) mencatat baseline performa, trial kuota, dan pengukuran keluarga strategi refill.
+- [Roadmap Maximum](ROADMAP-Maximum.md) mencatat rencana pencarian dan pemilihan kandidat untuk mode Maximum.
+- [Roadmap Optimize](ROADMAP-Optimize.md) mencatat rencana pemadatan dan pengisian celah pada container yang sudah ada.
 
 ### Lokal — khusus komputer pengembang
 

@@ -446,6 +446,7 @@ Private Sub cmdOptimize_Click() ' Kontrol ini masih dalam tahap pengembangan.
     Dim errorNumber As Long, errorSource As String, errorDescription As String
 
     If mProcessRunning Or AAProgressRunning Then Exit Sub
+    If AANeedsFinalizedDraft() Then Exit Sub
     If optCustom.value Then
         modelMode = AA_MODEL_CUSTOM
     ElseIf optKissA.value Then
@@ -497,7 +498,7 @@ Private Sub cmdProductionSummary_Click()
     If mPresenter Is Nothing Then Set mPresenter = New AAPresenter
     Set report = mPresenter.ProductionReport
     If report Is Nothing Then
-        MsgBox "Belum ada ringkasan. Jalankan Process hingga berhasil dalam sesi AA ini.", _
+        MsgBox "Belum ada ringkasan. Selesaikan Process dan Finalize dalam sesi AA ini.", _
             vbInformation, "Production Summary"
         Exit Sub
     End If
@@ -532,6 +533,7 @@ Private Sub cmdCheckLayout_Click()
     Dim modelMode As Long, report As AAInspectionReport, resultView As Object
     Dim description As String, owner As Object, ownerWasVisible As Boolean
     If mProcessRunning Or AAProgressRunning Then Exit Sub
+    If AANeedsFinalizedDraft() Then Exit Sub
     If optCustom.value Then
         modelMode = AA_MODEL_CUSTOM
     ElseIf optKissA.value Then
@@ -667,6 +669,12 @@ End Sub
 Private Sub cmdProcess_Click()
     Dim modelMode As Long
 
+    If mProcessRunning Or AAProgressRunning Or mAreaEditing Then Exit Sub
+    If mPresenter Is Nothing Then Set mPresenter = New AAPresenter
+    If mPresenter.HasPendingDraft Then
+        AARunMode 0, True
+        Exit Sub
+    End If
     If Not optMinimum.value And Not optMedium.value Then
         MsgBox "Pilih mode Minimum atau Medium terlebih dahulu.", vbExclamation, "Auto Align"
         Exit Sub
@@ -794,10 +802,10 @@ Private Sub AAUpdateQuantityEditor()
     AAUpdatePairEditor
 End Sub
 
-Private Sub AARunMode(ByVal modelMode As Long)
+Private Sub AARunMode(ByVal modelMode As Long, Optional ByVal finalize As Boolean = False)
     Dim feedback As String
     Dim feedbackStyle As VbMsgBoxStyle
-    Dim layoutMode As Long
+    Dim layoutMode As Long, completed As Boolean
     Dim errorNumber As Long, errorSource As String, errorDescription As String
 
     If mProcessRunning Or AAProgressRunning Then Exit Sub
@@ -809,13 +817,19 @@ Private Sub AARunMode(ByVal modelMode As Long)
     On Error GoTo ProcessFailed
     AALockInputs
     AAProgressBegin Me
-    mPresenter.RunLayout modelMode, AAInputText(txbAreaWidth), AAInputText(txbAreaHeight), _
-        AAInputText(txbGapHorizontal), AAInputText(txbGapVertical), _
-        feedback, feedbackStyle, layoutMode
+    If finalize Then
+        mPresenter.FinalizeDraft completed, feedback, feedbackStyle
+    Else
+        mPresenter.RunLayout modelMode, AAInputText(txbAreaWidth), AAInputText(txbAreaHeight), _
+            AAInputText(txbGapHorizontal), AAInputText(txbGapVertical), _
+            feedback, feedbackStyle, layoutMode
+        completed = (Len(feedback) = 0 And mPresenter.HasPendingDraft)
+    End If
     AARefreshObjects
-    AAProgressEnd (Len(feedback) = 0 And mPresenter.LastProcessCompleted)
+    AAProgressEnd completed
     AAUnlockInputs
     mProcessRunning = False
+    AAUpdateProcessCaption
     AAUpdateQuantityEditor
     On Error GoTo 0
     MRNotifyProcessTiming False
@@ -831,6 +845,7 @@ ProcessFailed:
     AAProgressEnd False
     AAUnlockInputs
     mProcessRunning = False
+    AAUpdateProcessCaption
     AAUpdateQuantityEditor
     MRNotifyProcessTiming False
     On Error GoTo 0
@@ -874,8 +889,34 @@ Private Sub AAUnlockInputs()
     cmdClose.enabled = True
 End Sub
 
+Private Function AANeedsFinalizedDraft() As Boolean
+    If mPresenter Is Nothing Then Exit Function
+    If Not mPresenter.HasPendingDraft Then Exit Function
+    MsgBox "Selesaikan Finalize sebelum memakai Optimize atau Periksa Susunan.", _
+        vbInformation, "Auto Align"
+    AANeedsFinalizedDraft = True
+End Function
+
+Private Sub AAUpdateProcessCaption()
+    If mPresenter.HasPendingDraft Then
+        cmdProcess.Caption = "Finalize"
+    Else
+        cmdProcess.Caption = "Process"
+    End If
+End Sub
+
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
-    If mProcessRunning Or mAreaEditing Then Cancel = True
+    If mProcessRunning Or AAProgressRunning Or mAreaEditing Then
+        Cancel = True
+        Exit Sub
+    End If
+    If CloseMode <> vbFormControlMenu And CloseMode <> vbFormCode Then Exit Sub
+    If mPresenter Is Nothing Then Exit Sub
+    If mPresenter.HasPendingDraft Then
+        Cancel = (MsgBox("Draft belum difinalisasi. Jika form ditutup, objek tetap di dokumen " & _
+            "dan draft sesi ini dilepas. Tutup sekarang?", vbYesNo Or vbExclamation Or _
+            vbDefaultButton2, "Auto Align") <> vbYes)
+    End If
 End Sub
 
 ' Dipanggil AAProgress hanya saat repaint, bukan pada setiap pemeriksaan segmen.
