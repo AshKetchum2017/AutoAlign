@@ -300,7 +300,7 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     Set draftPage = draftDoc.ActivePage
     CapturePagePose draftPage, draftDoc.Unit, mDraftPage
     Set resultSelection = builder.PlaceDraft(plan, draftSources, entryCount, settings, _
-        mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, productionDraft)
+        mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, productionDraft, draftDoc)
     placementMS = AAExperimentElapsedMS(placementStarted)
     operation = "memilih objek draft"
     EnsureLayoutPickTool
@@ -407,13 +407,14 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Dim doc As Document, draftDoc As Document, targetPage As Page, draftPage As Page
     Dim designs() As Shape, cuts() As Shape, sources() As Shape
     Dim draftMoves As Collection, unusedMoves As Collection, resultSelection As ShapeRange
+    Dim draftCopies As New Collection, finalPlan As AALayoutPlan, placement As AAPlacement
     Dim resultBuilder As AAResultBuilder
     Dim started As Double, groupingStarted As Double, groupingMS As Long
     Dim mutationStarted As Boolean, attemptStarted As Boolean, unitsSaved As Boolean
     Dim previousUnit As cdrUnit, previousHUnit As cdrUnit, previousVUnit As cdrUnit
     Dim previousApplyToDuplicate As Boolean
     Dim errorNumber As Long, status As String
-    Dim designCount As Long, cutCount As Long
+    Dim designCount As Long, cutCount As Long, i As Long
 
     completed = False
     feedback = vbNullString
@@ -433,10 +434,11 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Set draftPage = draftDoc.ActivePage
     If Not PagePoseMatches(draftPage, draftDoc.Unit, mDraftPage) Then Err.Raise _
         vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
-    If draftDoc.Pages.Count <> 1 Or draftPage.Shapes.Count <> designCount + cutCount Then _
+    If draftDoc.Pages.Count <> 1 Or draftPage.Shapes.Count < designCount + cutCount Then _
         Err.Raise vbObjectError + 5398, "AAProcessEngine", _
-        "Jumlah objek atau halaman draft berubah. Batalkan duplikasi, penambahan, atau penghapusan sebelum Finalize."
-    mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves
+        "Jumlah halaman atau objek asal pada draft berubah. Pulihkan susunan sebelum Finalize."
+    mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies
+    Set finalPlan = FinalizePlanWithCopies(draftCopies)
 
     If Not LayoutDocumentIsOpen(mProductionDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen produksi sudah ditutup. Buka draft untuk meninjau susunan atau klik Undo Process."
@@ -466,10 +468,10 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     doc.ApplyToDuplicate = False
     Set resultBuilder = New AAResultBuilder
     mutationStarted = True
-    Set resultSelection = resultBuilder.PlaceDraft(mDraftPlan, sources, UBound(sources) + 1, _
+    Set resultSelection = resultBuilder.PlaceDraft(finalPlan, sources, UBound(sources) + 1, _
         mDraftSettings, mProductionPage.CenterXMM, mProductionPage.CenterYMM, _
-        mDraftCutOwnerIndex, Nothing)
-    resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves
+        mDraftCutOwnerIndex, Nothing, Nothing)
+    resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing
     resultBuilder.ApplyDraftTranslations designs, cuts, draftMoves
     groupingStarted = Timer
     Set resultSelection = resultBuilder.GroupDraft(designs, cuts, mutationStarted)
@@ -483,6 +485,12 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     doc.EndCommandGroup
     mFinalizeGroupOpen = False
 
+    For i = designCount + 1 To finalPlan.DesignCount
+        Set placement = finalPlan.Placements(i)
+        mDraftReport.RecordCreated placement, True
+    Next i
+    designCount = resultBuilder.DesignCount
+    cutCount = resultBuilder.CutCount
     mDraftReport.Complete Now
     Set mProductionReport = mDraftReport
     ClearDraftState
@@ -607,6 +615,31 @@ Private Sub CloseOwnedDraft(ByVal draftDoc As Document)
     draftDoc.Dirty = False
     draftDoc.Close
 End Sub
+
+Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALayoutPlan
+    Dim result As AALayoutPlan, basePlacements As Collection
+    Dim placement As AAPlacement, source As AAPlacement, copyInfo As Variant
+    If draftCopies.Count = 0 Then
+        Set FinalizePlanWithCopies = mDraftPlan
+        Exit Function
+    End If
+
+    Set result = New AALayoutPlan
+    result.Configure mDraftPlan.LayoutMode
+    Set basePlacements = mDraftPlan.Placements
+    For Each placement In basePlacements
+        AAProgressPulse
+        result.Add placement
+    Next placement
+    For Each copyInfo In draftCopies
+        AAProgressPulse
+        Set source = basePlacements(CLng(copyInfo(0)))
+        Set placement = source.CopyForPlan()
+        placement.Translate CDbl(copyInfo(1)), CDbl(copyInfo(2))
+        result.Add placement
+    Next copyInfo
+    Set FinalizePlanWithCopies = result
+End Function
 
 Private Sub ActivateLayoutDocument(ByVal doc As Document, ByVal role As String)
     Dim errorNumber As Long, errorSource As String, errorDescription As String

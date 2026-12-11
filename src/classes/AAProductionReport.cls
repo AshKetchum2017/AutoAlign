@@ -58,7 +58,7 @@ Friend Sub Configure(ByVal objects As AAObjectStore, ByVal settings As AASetting
     mContext = mContext & _
         "Area adalah area hasil AA, bukan perhitungan lembar bahan atau persentase pemakaian bahan." & vbCrLf & _
         "ID Design/Cut Line adalah ID sumber saat Process, bukan ID setiap duplikat." & vbCrLf & _
-        "Catatan hasil Process terakhir yang berhasil dalam sesi AA ini. Perubahan manual, Undo, " & _
+        "Catatan hasil Finalize terakhir dalam sesi AA ini. Perubahan manual sesudah Finalize, Undo, " & _
         "Optimize, dan perubahan pengaturan sesudahnya tidak memperbarui catatan ini."
 End Sub
 
@@ -124,8 +124,8 @@ Public Property Get Details() As String
     If seconds < 0 Then seconds = 0
     durationText = CStr(seconds \ 3600) & ":" & Format$((seconds Mod 3600) \ 60, "00") & _
         ":" & Format$(seconds Mod 60, "00")
-    Details = "Process selesai: " & Format$(mFinishedAt, "yyyy-mm-dd hh:nn:ss") & vbCrLf & _
-        "Durasi Process hingga pemulihan dokumen: " & durationText & "." & vbCrLf & vbCrLf & _
+    Details = "Finalize selesai: " & Format$(mFinishedAt, "yyyy-mm-dd hh:nn:ss") & vbCrLf & _
+        "Durasi Process hingga Finalize selesai: " & durationText & "." & vbCrLf & vbCrLf & _
         mContext & vbCrLf & vbCrLf & "Total per sumber Design:" & vbCrLf
     For Each key In mDesignTotals.Keys
         Details = Details & "Design /" & CStr(key) & ": " & CStr(mDesignTotals(key)) & vbCrLf
