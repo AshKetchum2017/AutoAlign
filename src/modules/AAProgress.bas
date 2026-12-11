@@ -8,16 +8,20 @@ Private Declare PtrSafe Function AAEnableWindow Lib "user32" Alias "EnableWindow
     (ByVal hwnd As LongPtr, ByVal enabled As Long) As Long
 Private Declare PtrSafe Function AAIsWindowEnabled Lib "user32" Alias "IsWindowEnabled" _
     (ByVal hwnd As LongPtr) As Long
+Private Declare PtrSafe Sub AASleep Lib "kernel32" Alias "Sleep" (ByVal milliseconds As Long)
 Private mHostWindow As LongPtr
 #Else
 Private Declare Function AAEnableWindow Lib "user32" Alias "EnableWindow" _
     (ByVal hwnd As Long, ByVal enabled As Long) As Long
 Private Declare Function AAIsWindowEnabled Lib "user32" Alias "IsWindowEnabled" _
     (ByVal hwnd As Long) As Long
+Private Declare Sub AASleep Lib "kernel32" Alias "Sleep" (ByVal milliseconds As Long)
 Private mHostWindow As Long
 #End If
 
 Private Const AA_PROGRESS_INTERVAL As Double = 0.2
+Private Const AA_ACTIVATION_TIMEOUT_SECONDS As Double = 2#
+Private Const AA_ACTIVATION_POLL_MS As Long = 25
 Public Const AA_ERROR_CANCELLED As Long = vbObjectError + 5390
 Private mView As Object
 Private mPumping As Boolean
@@ -51,12 +55,7 @@ Public Function AAProgressRunning() As Boolean
 End Function
 
 Public Sub AAProgressBegin(ByVal view As Object)
-    Dim doc As Document, documentWindow As Window
-#If VBA7 Then
-    Dim documentHandle As LongPtr
-#Else
-    Dim documentHandle As Long
-#End If
+    Dim doc As Document
     If AAProgressRunning Then Err.Raise vbObjectError + 5350, "AAProgress", _
         "Auto Align masih berjalan."
     Set mView = view
@@ -72,26 +71,67 @@ Public Sub AAProgressBegin(ByVal view As Object)
     mHostWindow = Application.AppWindow.Handle
     If mHostWindow = 0 Then Err.Raise vbObjectError + 5351, "AAProgress", _
         "Jendela CorelDRAW tidak ditemukan."
-    If AAIsWindowEnabled(mHostWindow) <> 0 Then
-        For Each doc In Application.Documents
-            For Each documentWindow In doc.Windows
-                documentHandle = documentWindow.Handle
-                If documentHandle = 0 Or documentHandle = mHostWindow Then Err.Raise _
-                    vbObjectError + 5352, "AAProgress", "Handle jendela dokumen tidak valid."
-                If AAIsWindowEnabled(documentHandle) <> 0 Then
-                    ' Catat sebelum memanggil API agar partial lock dapat dipulihkan.
-                    mLockedDocumentWindows.Add documentHandle
-                    AAEnableWindow documentHandle, 0
-                    If AAIsWindowEnabled(documentHandle) <> 0 Then Err.Raise _
-                        vbObjectError + 5352, "AAProgress", "Jendela dokumen tidak dapat dikunci."
-                End If
-            Next documentWindow
-        Next doc
-    End If
+    For Each doc In Application.Documents
+        AAProgressLockDocument doc
+    Next doc
     AADebugWrite "Progress", "document windows locked=" & CStr(mLockedDocumentWindows.Count) & _
         "; host enabled=" & CStr(AAIsWindowEnabled(mHostWindow) <> 0)
     AAProgressPulse True
 End Sub
+
+Public Sub AAProgressLockDocument(ByVal doc As Document)
+    Dim documentWindow As Window
+#If VBA7 Then
+    Dim documentHandle As LongPtr
+#Else
+    Dim documentHandle As Long
+#End If
+    If mLockedDocumentWindows Is Nothing Then Exit Sub
+    If AAIsWindowEnabled(mHostWindow) = 0 Then Exit Sub
+    For Each documentWindow In doc.Windows
+        documentHandle = documentWindow.Handle
+        If documentHandle = 0 Or documentHandle = mHostWindow Then Err.Raise _
+            vbObjectError + 5352, "AAProgress", "Handle jendela dokumen tidak valid."
+        If AAIsWindowEnabled(documentHandle) <> 0 Then
+            mLockedDocumentWindows.Add documentHandle, "W" & CStr(documentHandle)
+            AAEnableWindow documentHandle, 0
+            If AAIsWindowEnabled(documentHandle) <> 0 Then Err.Raise _
+                vbObjectError + 5352, "AAProgress", "Jendela dokumen tidak dapat dikunci."
+        End If
+    Next documentWindow
+End Sub
+
+Public Sub AAProgressUnlockDocument(ByVal doc As Document)
+    Dim documentWindow As Window
+    If mLockedDocumentWindows Is Nothing Then Exit Sub
+    For Each documentWindow In doc.Windows
+        On Error Resume Next
+        Err.Clear
+        mLockedDocumentWindows.Remove "W" & CStr(documentWindow.Handle)
+        If Err.Number = 0 Then AAEnableWindow documentWindow.Handle, 1
+        Err.Clear
+        On Error GoTo 0
+    Next documentWindow
+End Sub
+
+Public Function AAProgressWaitForDocument(ByVal doc As Document) As Boolean
+    Dim started As Double, elapsed As Double
+    started = Timer
+    Do
+        AAProgressCheckCancelled
+        If Application.Documents.Count > 0 Then
+            If ActiveDocument Is doc Then
+                AAProgressWaitForDocument = True
+                Exit Function
+            End If
+        End If
+        elapsed = Timer - started
+        If elapsed < 0# Then elapsed = elapsed + 86400#
+        If elapsed >= AA_ACTIVATION_TIMEOUT_SECONDS Then Exit Function
+        AAProgressPulse
+        AASleep AA_ACTIVATION_POLL_MS
+    Loop
+End Function
 
 Public Sub AAProgressStage(ByVal stage As String, Optional ByVal detail As String = "", _
                            Optional ByVal done As Long = 0, Optional ByVal total As Long = 0)

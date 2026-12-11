@@ -929,6 +929,8 @@ Private Sub AAUpdateDraftControls()
 End Sub
 
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    Dim feedback As String
+
     If mProcessRunning Or AAProgressRunning Or mAreaEditing Then
         Cancel = True
         Exit Sub
@@ -936,9 +938,11 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     If CloseMode <> vbFormControlMenu And CloseMode <> vbFormCode Then Exit Sub
     If mPresenter Is Nothing Then Exit Sub
     If mPresenter.HasPendingDraft Then
-        Cancel = (MsgBox("Draft belum difinalisasi. Jika form ditutup, objek tetap di dokumen " & _
-            "dan draft sesi ini dilepas. Tutup sekarang?", vbYesNo Or vbExclamation Or _
-            vbDefaultButton2, "Auto Align") <> vbYes)
+        Cancel = (MsgBox("Draft belum difinalisasi. Tutup Auto Align dan lepaskan draft ini?", _
+            vbYesNo Or vbExclamation Or vbDefaultButton2, "Auto Align") <> vbYes)
+        If Cancel Then Exit Sub
+        Cancel = Not mPresenter.TryReturnToSettings(feedback)
+        If Len(feedback) > 0 Then MsgBox feedback, vbExclamation, "Auto Align"
     End If
 End Sub
 

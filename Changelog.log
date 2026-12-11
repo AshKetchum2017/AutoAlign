@@ -374,3 +374,14 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 + Menambahkan log eksperimen opsional untuk durasi dan hasil Process serta Finalize.
 + Menambahkan Undo Process untuk kembali ke pengaturan setelah susunan draft dibatalkan melalui History CorelDRAW.
 ~ Mengisi label awal Process saat form dibuka agar tetap terlihat saat caption kontrol di VBE kosong.
+~ Menjaga daftar Objects hanya-baca selama draft menunggu Finalize atau Undo Process.
+
+[Pergeseran manual sebelum Finalize]
++ Mempertahankan pergeseran Design standalone dan menyelaraskan Design dengan Cut Line satu-per-satu saat Finalize.
+
+[Draft kontur terpisah]
++ Membuka draft kontur pada dokumen sementara dan menerapkan artwork asli saat Finalize dalam satu langkah Undo/Redo.
+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+2026-12-11
+~ Menunggu dokumen produksi aktif sebelum menerapkan hasil Finalize.

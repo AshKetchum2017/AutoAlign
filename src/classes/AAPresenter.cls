@@ -114,6 +114,10 @@ End Sub
 Public Sub SelectObjectPair(ByVal index As Long)
     Dim doc As Document, page As Page, design As Shape, cut As Shape
     Dim selected As New ShapeRange, id As Long
+    If HasPendingDraft Then
+        mDraftEngine.SelectDraftPair index
+        Exit Sub
+    End If
     If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5436, _
         "AAPresenter", "Tidak ada dokumen aktif."
     Set doc = ActiveDocument: Set page = doc.ActivePage

@@ -47,74 +47,100 @@ Friend Sub CaptureUndoSources(ByRef sourceShapes() As Shape)
     Next index
 End Sub
 
-Friend Function UndoSourcesRestored(ByVal doc As Document, ByVal targetPage As Page) As Boolean
-    Dim byID As Object, copies As Object
-    Dim placed As Shape, source As Shape, pageItem As Page
-    Dim index As Long, unit As cdrUnit
+Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes() As Shape, _
+                             ByVal draftWidth As Double, ByVal draftHeight As Double, _
+                             ByRef draftDoc As Document, ByRef proxies() As Shape)
+    Dim outlines() As Curve, pageItem As Page, designLayer As Layer, cutLayer As Layer
+    Dim targetLayer As Layer, proxy As Shape, i As Long, count As Long
 
-    On Error GoTo CheckFailed
-    unit = doc.Unit
-    Set byID = CreateObject("Scripting.Dictionary")
-    For Each placed In targetPage.Shapes
-        byID.Add CLng(placed.StaticID), placed
-    Next placed
-    For index = LBound(mUndoSources) To UBound(mUndoSources)
-        Set source = ResolveMember(mUndoSources(index), byID, unit)
-    Next index
-
-    Set copies = CreateObject("Scripting.Dictionary")
-    For index = 1 To mCount
-        AddUndoCopy copies, mDesigns(index)
-        If mCuts(index).Present Then AddUndoCopy copies, mCuts(index)
-    Next index
-    If copies.Count > 0 Then
-        For Each pageItem In doc.Pages
-            If ContainsUndoCopy(pageItem.Shapes, copies) Then Exit Function
-        Next pageItem
-        If ContainsUndoCopy(doc.MasterPage.Shapes, copies) Then Exit Function
-    End If
-    UndoSourcesRestored = True
-    Exit Function
-
-CheckFailed:
-    Select Case Err.Number
-        Case vbObjectError + 5243, vbObjectError + 5244, vbObjectError + 5245
-            Exit Function
-        Case Else
-            Err.Raise Err.Number, Err.Source, Err.Description
-    End Select
-End Function
-
-Private Sub AddUndoCopy(ByVal copies As Object, ByRef member As AADraftMember)
-    If member.StaticID <> mUndoSources(member.EntryIndex).StaticID Then _
-        copies(member.StaticID) = True
+    count = objects.Count
+    ReDim outlines(0 To count - 1)
+    ReDim proxies(0 To count - 1)
+    For i = 0 To count - 1
+        AAProgressPulse
+        Set outlines(i) = DraftOutline(sourceShapes(i))
+    Next i
+    Set draftDoc = Application.CreateDocument
+    AAProgressLockDocument draftDoc
+    draftDoc.Unit = cdrMillimeter
+    draftDoc.ApplyToDuplicate = False
+    Set pageItem = draftDoc.ActivePage
+    pageItem.SetSize draftWidth, draftHeight
+    pageItem.Name = "Auto Align Draft"
+    Set designLayer = pageItem.CreateLayer("AA Draft Design")
+    Set cutLayer = pageItem.CreateLayer("AA Draft Cut Line")
+    AAProgressStage "Menyiapkan lembar kerja draft"
+    For i = 0 To count - 1
+        AAProgressStep i, count
+        Set targetLayer = designLayer
+        If objects.RoleAt(i) = AA_ROLE_CUT_LINE Then Set targetLayer = cutLayer
+        With mUndoSources(i)
+            If outlines(i) Is Nothing Then
+                Set proxy = targetLayer.CreateRectangle2(.LeftMM, .TopMM - .HeightMM, _
+                                                         .WidthMM, .HeightMM)
+            Else
+                outlines(i).BindToDocument draftDoc
+                Set proxy = targetLayer.CreateCurve(outlines(i))
+            End If
+        End With
+        proxy.Fill.ApplyNoFill
+        proxy.Outline.Width = 0.15
+        If targetLayer Is cutLayer Then
+            proxy.Outline.Color.RGBAssign 200, 35, 38
+        Else
+            proxy.Outline.Color.RGBAssign 40, 86, 153
+        End If
+        Set proxies(i) = proxy
+    Next i
+    AAProgressStep count, count
 End Sub
 
-Private Function ContainsUndoCopy(ByVal items As Shapes, ByVal copies As Object) As Boolean
-    Dim item As Shape, clip As PowerClip
-    For Each item In items
-        If copies.Exists(CLng(item.StaticID)) Then
-            ContainsUndoCopy = True
-            Exit Function
-        End If
-        If item.Type = cdrGroupShape Then
-            If ContainsUndoCopy(item.Shapes, copies) Then
-                ContainsUndoCopy = True
-                Exit Function
-            End If
-        End If
-        Set clip = Nothing
-        On Error Resume Next
-        Set clip = item.PowerClip
-        On Error GoTo 0
-        If Not clip Is Nothing Then
-            If ContainsUndoCopy(clip.Shapes, copies) Then
-                ContainsUndoCopy = True
-                Exit Function
-            End If
-        End If
-    Next item
+Private Function DraftOutline(ByVal source As Shape) As Curve
+    Dim display As Curve
+    ' Bitmap dan group tanpa DisplayCurve ditampilkan sebagai bounds.
+    On Error Resume Next
+    Set display = source.DisplayCurve
+    If Not display Is Nothing Then Set DraftOutline = display.GetCopy
+    On Error GoTo 0
 End Function
+
+Friend Sub SelectDraftPair(ByVal draftPage As Page, ByVal entryIndex As Long)
+    Dim selected As New ShapeRange, design As Shape, cut As Shape
+    Dim i As Long, ownerIndex As Long
+    For i = 1 To mCount
+        If mDesigns(i).EntryIndex = entryIndex Then
+            Set design = draftPage.FindShape(StaticID:=mDesigns(i).StaticID, Recursive:=False)
+            If design Is Nothing Then Err.Raise vbObjectError + 5243, "AAResultBuilder", _
+                "Design belum ditemukan pada lembar kerja draft."
+            selected.Add design
+            ownerIndex = mCutSlots(i).PhysicalOwner
+            If ownerIndex > 0 Then
+                Set cut = draftPage.FindShape(StaticID:=mCuts(ownerIndex).StaticID, Recursive:=False)
+                If cut Is Nothing Then Err.Raise vbObjectError + 5246, "AAResultBuilder", _
+                    "Cut Line belum ditemukan pada lembar kerja draft."
+                selected.Add cut
+            End If
+            selected.CreateSelection
+            Exit Sub
+        End If
+    Next i
+    Err.Raise vbObjectError + 5247, "AAResultBuilder", "Design ini tidak menghasilkan objek pada draft."
+End Sub
+
+Friend Sub ResolveProductionSources(ByVal targetPage As Page, ByVal unit As cdrUnit, _
+                                    ByRef sources() As Shape)
+    Dim byID As Object, placed As Shape, i As Long
+    Set byID = CreateObject("Scripting.Dictionary")
+    For Each placed In targetPage.Shapes
+        AAProgressPulse
+        byID.Add CLng(placed.StaticID), placed
+    Next placed
+    ReDim sources(LBound(mUndoSources) To UBound(mUndoSources))
+    For i = LBound(mUndoSources) To UBound(mUndoSources)
+        AAProgressPulse
+        Set sources(i) = ResolveMember(mUndoSources(i), byID, unit)
+    Next i
+End Sub
 
 Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As Shape, _
                            ByVal entryCount As Long, ByVal settings As AASettings, _
@@ -168,7 +194,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
                 If placement.UsesCenter Then .Angle = .Angle + placement.RotationDelta
             End If
         End With
-        productionReport.RecordCreated placement, mCuts(i).Present
+        If Not productionReport Is Nothing Then productionReport.RecordCreated placement, mCuts(i).Present
     Next i
 
     AAProgressStep placements.Count, placements.Count
@@ -273,29 +299,99 @@ Private Sub CaptureMember(ByRef member As AADraftMember, ByVal areaIndex As Long
 End Sub
 
 Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
-                        ByRef designs() As Shape, ByRef cuts() As Shape)
-    Dim byID As Object, placed As Shape, i As Long, ownerIndex As Long
+                        ByRef designs() As Shape, ByRef cuts() As Shape, _
+                        ByRef draftMoves As Collection)
+    Dim byID As Object, unresolvedSources As Object, placed As Shape
+    Dim sharedOwner() As Boolean
+    Dim i As Long, ownerIndex As Long, sourceIndex As Long
+    Dim dxMM As Double, dyMM As Double
     Set byID = CreateObject("Scripting.Dictionary")
+    Set unresolvedSources = CreateObject("Scripting.Dictionary")
+    Set draftMoves = New Collection
     ReDim designs(1 To mCount)
     ReDim cuts(1 To mCount)
+    ReDim sharedOwner(1 To mCount)
     For Each placed In targetPage.Shapes
         AAProgressPulse
         byID.Add CLng(placed.StaticID), placed
     Next placed
-    For i = 1 To mCount
-        AAProgressStep i - 1, mCount
-        Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
-        If mCuts(i).Present Then Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
-    Next i
+
+    ' Hanya slot dengan Cut fisik dan satu relasi yang dapat digeser.
     For i = 1 To mCount
         AAProgressPulse
-        ownerIndex = mCutSlots(i).PhysicalOwner
-        If ownerIndex > 0 Then
-            If cuts(ownerIndex) Is Nothing Then Err.Raise vbObjectError + 5246, _
-                "AAResultBuilder", "Cut fisik untuk relasi draft /" & CStr(i) & " tidak ditemukan."
+        sourceIndex = mCutSlots(i).SourceIndex
+        If sourceIndex >= 0 Then
+            ownerIndex = mCutSlots(i).PhysicalOwner
+            If ownerIndex = 0 Then
+                unresolvedSources(sourceIndex) = True
+            Else
+                If Not mCuts(ownerIndex).Present Then Err.Raise vbObjectError + 5246, _
+                    "AAResultBuilder", "Cut fisik untuk relasi draft /" & CStr(i) & " tidak ditemukan."
+                If ownerIndex <> i Then sharedOwner(ownerIndex) = True
+            End If
+        End If
+    Next i
+
+    For i = 1 To mCount
+        AAProgressStep i - 1, mCount
+        sourceIndex = mCutSlots(i).SourceIndex
+        If sourceIndex < 0 Then
+            Set designs(i) = ResolveTranslatedMember(mDesigns(i), byID, unit, dxMM, dyMM)
+            If dxMM <> 0# Or dyMM <> 0# Then draftMoves.Add Array(i, False, dxMM, dyMM)
+        Else
+            Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
+        End If
+        If mCuts(i).Present Then
+            If sharedOwner(i) Or unresolvedSources.Exists(sourceIndex) Then
+                Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
+            Else
+                Set cuts(i) = ResolveTranslatedMember(mCuts(i), byID, unit, dxMM, dyMM)
+                If dxMM <> 0# Or dyMM <> 0# Then
+                    draftMoves.Add Array(i, False, dxMM, dyMM)
+                    draftMoves.Add Array(i, True, dxMM, dyMM)
+                End If
+            End If
         End If
     Next i
     AAProgressStep mCount, mCount
+End Sub
+
+Private Function ResolveTranslatedMember(ByRef member As AADraftMember, ByVal byID As Object, _
+                                         ByVal unit As cdrUnit, ByRef dxMM As Double, _
+                                         ByRef dyMM As Double) As Shape
+    Dim placed As Shape, translated As AADraftMember
+    translated = member
+    dxMM = 0#: dyMM = 0#
+    If byID.Exists(member.StaticID) Then
+        Set placed = byID(member.StaticID)
+        translated.LeftMM = Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter)
+        translated.TopMM = Application.ConvertUnits(placed.TopY, unit, cdrMillimeter)
+        dxMM = translated.LeftMM - member.LeftMM
+        dyMM = translated.TopMM - member.TopMM
+        If Abs(dxMM) <= AA_DRAFT_TOLERANCE_MM And Abs(dyMM) <= AA_DRAFT_TOLERANCE_MM Then
+            dxMM = 0#: dyMM = 0#
+        End If
+    End If
+    Set ResolveTranslatedMember = ResolveMember(translated, byID, unit)
+End Function
+
+Friend Sub ApplyDraftTranslations(ByRef designs() As Shape, ByRef cuts() As Shape, _
+                                  ByVal draftMoves As Collection)
+    Dim i As Long, movement As Variant, placed As Shape
+    If draftMoves.Count = 0 Then Exit Sub
+    AAProgressStage "Menerapkan pergeseran draft", "Design dan Cut Line", 0, draftMoves.Count
+    For i = 1 To draftMoves.Count
+        AAProgressStep i - 1, draftMoves.Count
+        movement = draftMoves(i)
+        If CBool(movement(1)) Then
+            Set placed = cuts(CLng(movement(0)))
+        Else
+            Set placed = designs(CLng(movement(0)))
+        End If
+        ' Penerapan memakai mm, terlepas dari unit saat draft diedit.
+        placed.Move CDbl(movement(2)), CDbl(movement(3))
+    Next i
+    AAProgressStep draftMoves.Count, draftMoves.Count
 End Sub
 
 Private Function ResolveMember(ByRef member As AADraftMember, ByVal byID As Object, _

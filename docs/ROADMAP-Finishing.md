@@ -27,6 +27,18 @@ Draft menyimpan `PairID` per Design berpasangan, pose slot Cut relatif terhadap 
 
 Redo CorelDRAW setelah Undo Process mengembalikan objek pada dokumen. Draft sesi sudah dilepas. Pemulihan metadata setelah Redo menjadi bagian dari pencocokan ulang lifecycle pada fase edit manual.
 
+### Pergeseran manual di source (fase 3)
+
+Finalize mempertahankan posisi hasil edit Design standalone. Pergeseran Cut fisik dengan satu relasi diterapkan pada Design pasangan sebelum grouping. Keduanya berada dalam satu CommandGroup Finalize. Design berpasangan tetap di pose awal hingga sinkronisasi. Template Cut bersama dan Cut yang sumbernya masih punya relasi unresolved tetap di posisi Process. [Peta Process ke Finalize](code-flows/process-finalize.md)
+
+Rotasi, edit template Cut bersama, deteksi perubahan kontur, dan pemeriksaan clearance untuk draft yang diedit tetap mengikuti fase lanjutan.
+
+### Undo/Redo dengan lembar kerja draft terpisah
+
+Process membuka draft sementara berisi kontur atau kotak batas. Operator menggeser kontur di draft, lalu Finalize mengecek sumber dan menerapkan susunan ke artwork asli di dokumen produksi dalam satu CommandGroup. Undo Process melepas draft yang sedang diedit. Penampilan artwork lengkap tetap menjadi pilihan untuk pendalaman workflow draft.
+
+Penambahan atau penghapusan objek draft memblokir Finalize pada tahap ini. Untuk pengenalan duplikat manual, skenario uji utama adalah drag lalu klik kanan. Hubungan ke objek sumber harus dapat diverifikasi sebelum AA menambahkan salinan pasangan.
+
 ## Siklus draft untuk fase lanjutan
 
 | Status | Peralihan |

@@ -1,10 +1,19 @@
 Option Explicit
 
+Private Type AAPagePose
+    Index As Long
+    WidthMM As Double
+    HeightMM As Double
+    CenterXMM As Double
+    CenterYMM As Double
+End Type
+
 Private mProductionReport As AAProductionReport
 Private mDraft As AAResultBuilder, mDraftReport As AAProductionReport
-Private mDraftDocument As Document, mDraftPageIndex As Long
-Private mDraftWidthMM As Double, mDraftHeightMM As Double
-Private mDraftCenterXMM As Double, mDraftCenterYMM As Double
+Private mDraftDocument As Document, mProductionDocument As Document
+Private mDraftPage As AAPagePose, mProductionPage As AAPagePose
+Private mDraftPlan As AALayoutPlan, mDraftSettings As AASettings
+Private mDraftCutOwnerIndex As Long
 Private mDraftStartedAt As Date, mDraftLayoutMode As Long, mDraftModelMode As Long
 Private mExperimentID As String
 Private mFinalizeGroupOpen As Boolean
@@ -26,9 +35,9 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
                Optional ByVal customArea As AACustomArea = Nothing, _
                Optional ByVal jobPreset As AAJobPreset = Nothing)
     Dim settings As AASettings
-    Dim doc As Document
-    Dim targetPage As Page
-    Dim sourceShapes() As Shape
+    Dim doc As Document, draftDoc As Document
+    Dim targetPage As Page, draftPage As Page
+    Dim sourceShapes() As Shape, draftSources() As Shape
     Dim models() As AAModel
     Dim quantities() As Long
     Dim designIndexes() As Long
@@ -51,15 +60,7 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     Dim previousUnit As cdrUnit
     Dim previousHUnit As cdrUnit
     Dim previousVUnit As cdrUnit
-    Dim originalPageWidth As Double
-    Dim originalPageHeight As Double
-    Dim originalCenterX As Double
-    Dim originalCenterY As Double
     Dim unitsSaved As Boolean
-    Dim commandGroupOpen As Boolean
-    Dim pageSizeChanged As Boolean
-    Dim mutationStarted As Boolean
-    Dim rollbackSucceeded As Boolean
     Dim cancelled As Boolean
     Dim cleanupFailed As Boolean
     Dim errorNumber As Long
@@ -157,21 +158,16 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     AADebugWrite "Model", "Design=" & CStr(designCount) & " Cut=" & CStr(cutSourceCount)
     hasSharedCutGroups = HasSharedCutReferences(cutIndexes, cutCount)
 
-    operation = "memulai CommandGroup"
+    operation = "menyiapkan unit untuk membaca geometri"
     previousUnit = doc.Unit
     previousHUnit = doc.Rulers.HUnits
     previousVUnit = doc.Rulers.VUnits
     unitsSaved = True
-    doc.BeginCommandGroup "Auto Align"
-    commandGroupOpen = True
     doc.Unit = cdrMillimeter
     doc.Rulers.HUnits = cdrMillimeter
     doc.Rulers.VUnits = cdrMillimeter
 
-    originalPageWidth = targetPage.SizeWidth
-    originalPageHeight = targetPage.SizeHeight
-    originalCenterX = targetPage.CenterX
-    originalCenterY = targetPage.CenterY
+    CapturePagePose targetPage, doc.Unit, mProductionPage
 
     operation = "membaca kurva sumber"
     AADebugStageEnd perfStage, perfStarted
@@ -288,37 +284,26 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     AAProgressCheckCancelled
     Set builder = New AAResultBuilder
     builder.CaptureUndoSources sourceShapes
-    ' Preset memakai ukuran sheet baku hanya selama Process. Semua koordinat
-    ' hasil tetap mengacu pada pusat halaman asli yang disimpan di atas.
-    If modelMode <> AA_MODEL_CUSTOM Then
-        operation = "mengubah ukuran halaman sementara"
-        pageSizeChanged = True
-        mutationStarted = True
-        targetPage.SetSize settings.PresetPageWidthMM, settings.PresetPageHeightMM
-        operation = "memulihkan ukuran halaman asli"
-        targetPage.SetSize originalPageWidth, originalPageHeight
-        pageSizeChanged = False
-    End If
 
-    operation = "menyiapkan tool untuk memilih draft"
-    If Application.ActiveTool <> cdrToolPick Then
-        Application.ActiveTool = cdrToolPick
-        If Application.ActiveTool <> cdrToolPick Then Err.Raise _
-            vbObjectError + 5332, "AAProcessEngine", _
-            "Pick Tool tidak dapat diaktifkan untuk mengelompokkan hasil."
-    End If
-    operation = "membuat draft"
+    operation = "membuat lembar kerja draft"
     Set productionDraft = New AAProductionReport
     productionDraft.Configure objects, settings, layoutMode, doc.Name, targetPage.Index, _
         startedAt, (cutCount = 1 And designCount > 1)
-    mutationStarted = True
     perfStage = "Build draft"
     perfStarted = AADebugPerfBegin()
     placementStarted = Timer
-    Set resultSelection = builder.PlaceDraft(plan, sourceShapes, entryCount, settings, _
-        originalCenterX, originalCenterY, sharedCutOwnerIndex, productionDraft)
+    builder.BuildDraftSources objects, sourceShapes, mProductionPage.WidthMM, _
+        mProductionPage.HeightMM, draftDoc, draftSources
+    RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
+    unitsSaved = False
+    ActivateLayoutDocument draftDoc, "draft"
+    Set draftPage = draftDoc.ActivePage
+    CapturePagePose draftPage, draftDoc.Unit, mDraftPage
+    Set resultSelection = builder.PlaceDraft(plan, draftSources, entryCount, settings, _
+        mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, productionDraft)
     placementMS = AAExperimentElapsedMS(placementStarted)
     operation = "memilih objek draft"
+    EnsureLayoutPickTool
     resultSelection.CreateSelection
     AADebugStageEnd perfStage, perfStarted
     AADebugMemory "After build draft"
@@ -333,28 +318,22 @@ CleanExit:
     perfStarted = AADebugPerfBegin()
     operation = "memulihkan unit dokumen dan ruler"
     If unitsSaved Then
-        doc.Rulers.VUnits = previousVUnit
-        doc.Rulers.HUnits = previousHUnit
-        doc.Unit = previousUnit
+        RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
         unitsSaved = False
-    End If
-    operation = "menutup CommandGroup"
-    If commandGroupOpen Then
-        doc.EndCommandGroup
-        commandGroupOpen = False
     End If
     AADebugStageEnd perfStage, perfStarted
     perfStage = vbNullString
     AADebugPerfFinish "OK"
     AADebugWrite "Process", "OK"
-    ' Draft dipublikasikan setelah penempatan dan penutupan CommandGroup berhasil.
+    ' Draft dipublikasikan tanpa menempatkan objek di dokumen produksi.
     If Not builder Is Nothing Then
         Set mDraft = builder
         Set mDraftReport = productionDraft
-        Set mDraftDocument = doc
-        mDraftPageIndex = targetPage.Index
-        mDraftWidthMM = originalPageWidth: mDraftHeightMM = originalPageHeight
-        mDraftCenterXMM = originalCenterX: mDraftCenterYMM = originalCenterY
+        Set mDraftDocument = draftDoc
+        Set mProductionDocument = doc
+        Set mDraftPlan = plan
+        Set mDraftSettings = settings
+        mDraftCutOwnerIndex = sharedCutOwnerIndex
         mDraftStartedAt = startedAt
         mDraftLayoutMode = layoutMode: mDraftModelMode = modelMode
         AAExperimentWrite mExperimentID, "process", "draft_ready", layoutMode, modelMode, _
@@ -382,28 +361,15 @@ RunFailed:
     End If
     On Error Resume Next
     Err.Clear
-    If pageSizeChanged Then targetPage.SetSize originalPageWidth, originalPageHeight
+    If unitsSaved Then RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
     If Err.Number <> 0 Then cleanupFailed = True
     Err.Clear
-    If unitsSaved Then
-        doc.Rulers.VUnits = previousVUnit
-        doc.Rulers.HUnits = previousHUnit
-        doc.Unit = previousUnit
-    End If
+    CloseOwnedDraft draftDoc
     If Err.Number <> 0 Then cleanupFailed = True
-    If commandGroupOpen Then
+    If Not draftDoc Is Nothing Then
         Err.Clear
-        doc.EndCommandGroup
-        If Err.Number = 0 Then
-            commandGroupOpen = False
-            If mutationStarted Then
-                Err.Clear
-                doc.Undo
-                rollbackSucceeded = (Err.Number = 0)
-            Else
-                rollbackSucceeded = True
-            End If
-        End If
+        If LayoutDocumentIsOpen(doc) Then doc.Activate
+        If Err.Number <> 0 Then cleanupFailed = True
     End If
     If cancelled And Not doc Is Nothing Then
         Err.Clear
@@ -421,7 +387,7 @@ RunFailed:
         lastProcessCompleted = False
         feedbackStyle = vbInformation
         feedback = vbNullString
-        If cleanupFailed Or commandGroupOpen Or (mutationStarted And Not rollbackSucceeded) Then
+        If cleanupFailed Then
             feedbackStyle = vbCritical
             feedback = "Pemrosesan dibatalkan, tetapi pemulihan perubahan belum lengkap. Periksa Undo dan dokumen."
         End If
@@ -433,25 +399,19 @@ RunFailed:
     feedback = "Auto Align gagal saat " & operation & "." & vbCrLf & _
         "Error " & CStr(errorNumber) & " (" & errorSource & "): " & _
         errorDescription
-    If commandGroupOpen Then
-        feedback = feedback & vbCrLf & _
-            "CommandGroup tidak berhasil ditutup; periksa Undo dan dokumen."
-    ElseIf Not mutationStarted Then
-        feedback = feedback & vbCrLf & "Belum ada object yang diubah."
-    ElseIf rollbackSucceeded Then
-        feedback = feedback & vbCrLf & "Perubahan telah dibatalkan."
-    Else
-        feedback = feedback & vbCrLf & _
-            "Periksa hasil di dokumen sebelum melanjutkan."
-    End If
+    If cleanupFailed Then feedback = feedback & vbCrLf & "Periksa dokumen kerja dan unit."
 End Sub
 
 Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
                          ByRef feedbackStyle As VbMsgBoxStyle)
-    Dim doc As Document, targetPage As Page, unit As cdrUnit
-    Dim designs() As Shape, cuts() As Shape, resultSelection As ShapeRange
+    Dim doc As Document, draftDoc As Document, targetPage As Page, draftPage As Page
+    Dim designs() As Shape, cuts() As Shape, sources() As Shape
+    Dim draftMoves As Collection, unusedMoves As Collection, resultSelection As ShapeRange
+    Dim resultBuilder As AAResultBuilder
     Dim started As Double, groupingStarted As Double, groupingMS As Long
-    Dim mutationStarted As Boolean, attemptStarted As Boolean
+    Dim mutationStarted As Boolean, attemptStarted As Boolean, unitsSaved As Boolean
+    Dim previousUnit As cdrUnit, previousHUnit As cdrUnit, previousVUnit As cdrUnit
+    Dim previousApplyToDuplicate As Boolean
     Dim errorNumber As Long, status As String
     Dim designCount As Long, cutCount As Long
 
@@ -465,43 +425,73 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     If mFinalizeGroupOpen Then Err.Raise vbObjectError + 5393, "AAProcessEngine", _
         "CommandGroup Finalize sebelumnya belum tertutup. Periksa dokumen sebelum melanjutkan."
     AAProgressStage "Memeriksa draft", "Design dan Cut Line", 0, designCount
-    If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5310, _
-        "AAProcessEngine", "Tidak ada dokumen aktif."
-    Set doc = ActiveDocument
-    If Not doc Is mDraftDocument Then Err.Raise vbObjectError + 5394, "AAProcessEngine", _
-        "Aktifkan dokumen draft sebelum Finalize."
-    Set targetPage = doc.ActivePage
-    If targetPage.Index <> mDraftPageIndex Then Err.Raise vbObjectError + 5395, "AAProcessEngine", _
-        "Aktifkan halaman draft sebelum Finalize."
-    unit = doc.Unit
-    If Not DraftPagePoseMatches(targetPage, unit) Then _
-        Err.Raise vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
-    mDraft.ResolveDraft targetPage, unit, designs, cuts
+    If Not LayoutDocumentIsOpen(mDraftDocument) Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Dokumen draft sudah ditutup. Klik Undo Process untuk kembali ke pengaturan."
+    If Not ActiveDocument Is mDraftDocument Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Aktifkan dokumen draft sebelum Finalize."
+    Set draftDoc = mDraftDocument
+    Set draftPage = draftDoc.ActivePage
+    If Not PagePoseMatches(draftPage, draftDoc.Unit, mDraftPage) Then Err.Raise _
+        vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
+    If draftDoc.Pages.Count <> 1 Or draftPage.Shapes.Count <> designCount + cutCount Then _
+        Err.Raise vbObjectError + 5398, "AAProcessEngine", _
+        "Jumlah objek atau halaman draft berubah. Batalkan duplikasi, penambahan, atau penghapusan sebelum Finalize."
+    mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves
+
+    If Not LayoutDocumentIsOpen(mProductionDocument) Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Dokumen produksi sudah ditutup. Buka draft untuk meninjau susunan atau klik Undo Process."
+    Set doc = mProductionDocument
+    ActivateLayoutDocument doc, "produksi"
+    If mProductionPage.Index > doc.Pages.Count Then Err.Raise vbObjectError + 5395, _
+        "AAProcessEngine", "Halaman produksi tidak tersedia."
+    Set targetPage = doc.Pages(mProductionPage.Index)
+    If doc.ActivePage.Index <> mProductionPage.Index Then targetPage.Activate
+    If doc.ActivePage.Index <> mProductionPage.Index Then Err.Raise vbObjectError + 5395, _
+        "AAProcessEngine", "Halaman produksi tidak dapat diaktifkan."
+    If Not PagePoseMatches(targetPage, doc.Unit, mProductionPage) Then Err.Raise vbObjectError + 5396, _
+        "AAProcessEngine", "Pulihkan ukuran dan posisi halaman produksi."
+    mDraft.ResolveProductionSources targetPage, doc.Unit, sources
     AAProgressCheckCancelled
 
-    If Application.ActiveTool <> cdrToolPick Then
-        Application.ActiveTool = cdrToolPick
-        If Application.ActiveTool <> cdrToolPick Then Err.Raise vbObjectError + 5332, _
-            "AAProcessEngine", "Pick Tool tidak dapat diaktifkan untuk mengelompokkan hasil."
-    End If
+    EnsureLayoutPickTool
+    previousUnit = doc.Unit
+    previousHUnit = doc.Rulers.HUnits
+    previousVUnit = doc.Rulers.VUnits
+    previousApplyToDuplicate = doc.ApplyToDuplicate
     doc.BeginCommandGroup "Auto Align Finalize"
     mFinalizeGroupOpen = True
     attemptStarted = True
+    unitsSaved = True
+    doc.Unit = cdrMillimeter
+    doc.ApplyToDuplicate = False
+    Set resultBuilder = New AAResultBuilder
+    mutationStarted = True
+    Set resultSelection = resultBuilder.PlaceDraft(mDraftPlan, sources, UBound(sources) + 1, _
+        mDraftSettings, mProductionPage.CenterXMM, mProductionPage.CenterYMM, _
+        mDraftCutOwnerIndex, Nothing)
+    resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves
+    resultBuilder.ApplyDraftTranslations designs, cuts, draftMoves
     groupingStarted = Timer
-    Set resultSelection = mDraft.GroupDraft(designs, cuts, mutationStarted)
+    Set resultSelection = resultBuilder.GroupDraft(designs, cuts, mutationStarted)
     groupingMS = AAExperimentElapsedMS(groupingStarted)
     resultSelection.CreateSelection
     AAProgressCheckCancelled
     AAProgressBeginCleanup
+    doc.ApplyToDuplicate = previousApplyToDuplicate
+    RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
+    unitsSaved = False
     doc.EndCommandGroup
     mFinalizeGroupOpen = False
 
     mDraftReport.Complete Now
     Set mProductionReport = mDraftReport
-    Set mDraftReport = Nothing
-    Set mDraft = Nothing
-    Set mDraftDocument = Nothing
+    ClearDraftState
     completed = True
+    On Error Resume Next
+    Err.Clear
+    CloseOwnedDraft draftDoc
+    If Err.Number <> 0 Then feedback = "Hasil sudah diterapkan. Tutup lembar kerja draft secara manual."
+    On Error GoTo 0
     AAExperimentWrite mExperimentID, "finalize", "finalized", mDraftLayoutMode, mDraftModelMode, _
         designCount, cutCount, started, groupingMS, DateDiff("s", mDraftStartedAt, Now), 0
     Exit Sub
@@ -513,15 +503,23 @@ FinalizeFailed:
     If attemptStarted Then status = "failed"
     If errorNumber = AA_ERROR_CANCELLED Then status = "cancelled"
     AAProgressBeginCleanup (errorNumber = AA_ERROR_CANCELLED)
-    ' Draft tetap disimpan. Jangan Undo perubahan sebelumnya ketika Cancel
-    ' terjadi sebelum grouping menghasilkan perubahan pada dokumen.
+    On Error Resume Next
+    Err.Clear
+    If unitsSaved Then
+        doc.ApplyToDuplicate = previousApplyToDuplicate
+        RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
+    End If
+    If Err.Number <> 0 Then
+        feedbackStyle = vbCritical
+        feedback = feedback & vbCrLf & "Periksa unit dan pengaturan duplikasi dokumen produksi."
+        status = "recovery"
+    End If
     If attemptStarted And mFinalizeGroupOpen Then
-        On Error Resume Next
         Err.Clear
         doc.EndCommandGroup
         If Err.Number = 0 Then mFinalizeGroupOpen = False
-        On Error GoTo 0
     End If
+    On Error GoTo 0
     If mFinalizeGroupOpen Then
         feedbackStyle = vbCritical
         feedback = feedback & vbCrLf & "CommandGroup belum tertutup. Periksa dokumen dan Undo."
@@ -531,67 +529,125 @@ FinalizeFailed:
         feedback = feedback & vbCrLf & _
             "Jika hasil berubah sebagian, Undo Auto Align Finalize sebelum mencoba lagi."
         status = "recovery"
-    ElseIf errorNumber = AA_ERROR_CANCELLED Then
+    ElseIf errorNumber = AA_ERROR_CANCELLED And status <> "recovery" Then
         feedback = vbNullString
     End If
     AAExperimentWrite mExperimentID, "finalize", status, mDraftLayoutMode, mDraftModelMode, _
         designCount, cutCount, started, groupingMS, 0, errorNumber
 End Sub
 
-Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean
-    Const UNDO_GUIDANCE As String = "Lakukan Undo pada lembar kerja untuk membatalkan susunan Auto Align. " & _
-        "Jika susunan itu perubahan terakhir, tekan Ctrl+Z sekali." & vbCrLf & vbCrLf & _
-        "Setelah objek kembali ke posisi semula, klik Undo Process lagi."
-    Dim doc As Document, targetPage As Page
+Friend Sub SelectDraftPair(ByVal entryIndex As Long)
+    If Not LayoutDocumentIsOpen(mDraftDocument) Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Dokumen draft sudah ditutup."
+    If Not ActiveDocument Is mDraftDocument Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Aktifkan dokumen draft untuk menyeleksi pasangan."
+    mDraft.SelectDraftPair mDraftDocument.ActivePage, entryIndex
+End Sub
 
-    On Error GoTo CheckFailed
+Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean
+    On Error GoTo DiscardFailed
     feedback = vbNullString
     If Not HasPendingDraft Then Exit Function
     If mFinalizeGroupOpen Then
         feedback = "CommandGroup Finalize belum tertutup. Periksa dokumen sebelum melanjutkan."
         Exit Function
     End If
-    If Application.Documents.Count = 0 Then
-        feedback = "Aktifkan dokumen dan halaman draft sebelum kembali ke pengaturan."
-        Exit Function
-    End If
-    Set doc = ActiveDocument
-    If Not doc Is mDraftDocument Then
-        feedback = "Aktifkan dokumen dan halaman draft sebelum kembali ke pengaturan."
-        Exit Function
-    End If
-    Set targetPage = doc.ActivePage
-    If targetPage.Index <> mDraftPageIndex Then
-        feedback = "Aktifkan halaman draft sebelum kembali ke pengaturan."
-        Exit Function
-    End If
-    If Not DraftPagePoseMatches(targetPage, doc.Unit) Then
-        feedback = UNDO_GUIDANCE
-        Exit Function
-    End If
-    If Not mDraft.UndoSourcesRestored(doc, targetPage) Then
-        feedback = UNDO_GUIDANCE
-        Exit Function
-    End If
-
-    AADebugWrite "Draft", "Sumber telah dipulihkan. Kembali ke Process."
-    Set mDraft = Nothing
-    Set mDraftReport = Nothing
-    Set mDraftDocument = Nothing
+    CloseOwnedDraft mDraftDocument
+    If LayoutDocumentIsOpen(mProductionDocument) Then mProductionDocument.Activate
+    ClearDraftState
     TryReturnToSettings = True
     Exit Function
 
-CheckFailed:
-    feedback = "Gagal memeriksa pemulihan sumber. " & Err.Description
+DiscardFailed:
+    feedback = "Gagal melepas draft sementara. " & Err.Description
 End Function
 
-Private Function DraftPagePoseMatches(ByVal targetPage As Page, ByVal unit As cdrUnit) As Boolean
-    DraftPagePoseMatches = _
-        Abs(Application.ConvertUnits(targetPage.SizeWidth, unit, cdrMillimeter) - mDraftWidthMM) <= 0.0001 And _
-        Abs(Application.ConvertUnits(targetPage.SizeHeight, unit, cdrMillimeter) - mDraftHeightMM) <= 0.0001 And _
-        Abs(Application.ConvertUnits(targetPage.CenterX, unit, cdrMillimeter) - mDraftCenterXMM) <= 0.0001 And _
-        Abs(Application.ConvertUnits(targetPage.CenterY, unit, cdrMillimeter) - mDraftCenterYMM) <= 0.0001
+Private Sub ClearDraftState()
+    Set mDraft = Nothing
+    Set mDraftReport = Nothing
+    Set mDraftDocument = Nothing
+    Set mProductionDocument = Nothing
+    Set mDraftPlan = Nothing
+    Set mDraftSettings = Nothing
+End Sub
+
+Private Sub CapturePagePose(ByVal pageItem As Page, ByVal unit As cdrUnit, ByRef pose As AAPagePose)
+    pose.Index = pageItem.Index
+    pose.WidthMM = Application.ConvertUnits(pageItem.SizeWidth, unit, cdrMillimeter)
+    pose.HeightMM = Application.ConvertUnits(pageItem.SizeHeight, unit, cdrMillimeter)
+    pose.CenterXMM = Application.ConvertUnits(pageItem.CenterX, unit, cdrMillimeter)
+    pose.CenterYMM = Application.ConvertUnits(pageItem.CenterY, unit, cdrMillimeter)
+End Sub
+
+Private Function PagePoseMatches(ByVal pageItem As Page, ByVal unit As cdrUnit, _
+                                 ByRef pose As AAPagePose) As Boolean
+    PagePoseMatches = pageItem.Index = pose.Index And _
+        Abs(Application.ConvertUnits(pageItem.SizeWidth, unit, cdrMillimeter) - pose.WidthMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(pageItem.SizeHeight, unit, cdrMillimeter) - pose.HeightMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(pageItem.CenterX, unit, cdrMillimeter) - pose.CenterXMM) <= 0.0001 And _
+        Abs(Application.ConvertUnits(pageItem.CenterY, unit, cdrMillimeter) - pose.CenterYMM) <= 0.0001
 End Function
+
+Private Function LayoutDocumentIsOpen(ByVal doc As Document) As Boolean
+    Dim candidate As Document
+    If doc Is Nothing Then Exit Function
+    For Each candidate In Application.Documents
+        If candidate Is doc Then
+            LayoutDocumentIsOpen = True
+            Exit Function
+        End If
+    Next candidate
+End Function
+
+Private Sub CloseOwnedDraft(ByVal draftDoc As Document)
+    If Not LayoutDocumentIsOpen(draftDoc) Then Exit Sub
+    ' Pertahankan dokumen yang sengaja sudah disimpan pengguna.
+    If Len(draftDoc.FilePath) <> 0 Then Exit Sub
+    AAProgressUnlockDocument draftDoc
+    draftDoc.Dirty = False
+    draftDoc.Close
+End Sub
+
+Private Sub ActivateLayoutDocument(ByVal doc As Document, ByVal role As String)
+    Dim errorNumber As Long, errorSource As String, errorDescription As String
+    If ActiveDocument Is doc Then Exit Sub
+
+    ' Jendela target boleh menerima aktivasi sebelum pemeriksaan dan mutasi.
+    On Error GoTo ActivationFailed
+    AAProgressUnlockDocument doc
+    doc.Activate
+    If Not ActiveDocument Is doc Then
+        If doc.Windows.Count > 0 Then doc.Windows(1).Activate
+    End If
+    If AAProgressWaitForDocument(doc) Then
+        AAProgressLockDocument doc
+        If ActiveDocument Is doc Then Exit Sub
+    End If
+    Err.Raise vbObjectError + 5394, "AAProcessEngine", _
+        "Dokumen " & role & " Auto Align tidak dapat diaktifkan."
+
+ActivationFailed:
+    errorNumber = Err.Number
+    errorSource = Err.Source
+    errorDescription = Err.Description
+    On Error Resume Next
+    If LayoutDocumentIsOpen(doc) Then AAProgressLockDocument doc
+    On Error GoTo 0
+    Err.Raise errorNumber, errorSource, errorDescription
+End Sub
+
+Private Sub EnsureLayoutPickTool()
+    If Application.ActiveTool <> cdrToolPick Then Application.ActiveTool = cdrToolPick
+    If Application.ActiveTool <> cdrToolPick Then Err.Raise vbObjectError + 5332, _
+        "AAProcessEngine", "Pick Tool tidak dapat diaktifkan."
+End Sub
+
+Private Sub RestoreLayoutUnits(ByVal doc As Document, ByVal unit As cdrUnit, _
+                               ByVal horizontalUnit As cdrUnit, ByVal verticalUnit As cdrUnit)
+    doc.Rulers.VUnits = verticalUnit
+    doc.Rulers.HUnits = horizontalUnit
+    doc.Unit = unit
+End Sub
 
 Private Sub RestoreCancelledSelection(ByVal doc As Document, ByVal targetPage As Page, _
                                       ByRef ids() As Long, ByVal count As Long)
