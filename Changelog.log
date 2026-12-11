@@ -385,3 +385,7 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 ------------------------------------------------------------------------------------------------------------------------------------------------------
 2026-12-11
 ~ Menunggu dokumen produksi aktif sebelum menerapkan hasil Finalize.
+
+[Duplikat Cut Line di draft]
++ Finalize menggandakan artwork untuk salinan Cut Line satu-per-satu dan memasukkan pasangan baru ke grup serta Ringkasan Hasil.
++ Finalize menerima duplikat Design standalone dan Cut Line bersama lintas kelompok. Setiap salinan Cut bersama menambah Design di kelompok masing-masing dan satu Cut fisik.

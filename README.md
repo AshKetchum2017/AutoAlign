@@ -317,10 +317,11 @@ Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identita
 
 - **Design standalone** bisa digeser langsung di lembar kerja. Finalize mengelompokkan Design di posisi yang dipilih.
 - **Pasangan satu-per-satu** digeser melalui Cut Line. Biarkan Design di tempatnya sampai Finalize, lalu AutoAlign akan menerapkan pergeseran yang sama ke Design.
-- **Duplikat pasangan satu-per-satu** dibuat dengan menyeret Cut Line sambil klik kanan. Finalize membuat salinan Cut Line dan Design pasangannya di posisi baru, memasukkannya ke grup dan Ringkasan Hasil, serta menyertakannya dalam satu langkah Undo/Redo.
-- **Template Cut Line yang dipakai beberapa Design** tetap memakai posisi hasil Process. Pertahankan ukuran, rotasi, dan layer semua objek draft.
+- **Duplikat Design standalone** dengan menyeret Design sambil klik kanan. Finalize menambahkan satu salinan Design di posisi baru.
+- **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu. Pada Cut Line bersama, salinan Design tetap berada di kelompok masing-masing dengan pergeseran yang sama.
+- **Template Cut Line bersama yang asli** tetap memakai posisi hasil Process. Pertahankan ukuran, rotasi, dan layer kontur serta salinannya.
 
-Pertahankan halaman dan kontur asal. Untuk menambah pasangan, gunakan salinan Cut Line langsung dari draft aktif dengan ukuran, rotasi, dan layer yang sama. Finalize akan memblokir salinan Design, salinan template Cut Line bersama, serta penambahan objek yang sumbernya tidak dikenali. Untuk memeriksa gap, collision, batas area, dan mark setelah edit, gunakan **Periksa Susunan** pada hasil yang sudah difinalisasi. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
+Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk salinan dalam satu langkah Undo/Redo. Ringkasan Hasil mencatat jumlah pada saat Finalize. Objek tambahan tanpa sumber yang dikenali atau Cut Line dengan relasi yang belum terpetakan memblokir Finalize. Untuk memeriksa gap, collision, batas area, dan mark setelah edit, gunakan **Periksa Susunan** pada hasil yang sudah difinalisasi. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
 
 ### Kembali ke pengaturan sebelum Finalize
 

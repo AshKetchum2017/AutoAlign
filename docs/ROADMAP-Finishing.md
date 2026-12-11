@@ -37,7 +37,7 @@ Rotasi, edit template Cut bersama, deteksi perubahan kontur, dan pemeriksaan cle
 
 Process membuka draft sementara berisi kontur atau kotak batas. Operator menggeser kontur di draft, lalu Finalize mengecek sumber dan menerapkan susunan ke artwork asli di dokumen produksi dalam satu CommandGroup. Undo Process melepas draft yang sedang diedit. Penampilan artwork lengkap tetap menjadi pilihan untuk pendalaman workflow draft.
 
-Finalize menerima salinan Cut Line yang memiliki tepat satu pasangan Design. Penanda objek di draft menghubungkan salinan dengan Cut fisik asal. AutoAlign menempatkan pasangan tambahan dari artwork asli dan memasukkannya ke grup serta laporan hasil dalam alur Finalize. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize. Duplikat Design standalone, template Cut bersama, rotasi, dan rekonsiliasi edit geometri mengikuti perluasan berikutnya.
+Finalize menerima salinan Design standalone dan salinan Cut Line dengan relasi yang terpetakan. Untuk setiap salinan Cut bersama, satu Cut fisik baru memiliki relasi ke salinan semua Design yang mengikuti slot asal. Setiap Design mempertahankan area asal dan memakai delta salinan Cut. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize. Rotasi, pergeseran template Cut bersama yang asli, dan rekonsiliasi edit geometri mengikuti fase lanjutan.
 
 ## Siklus draft untuk fase lanjutan
 

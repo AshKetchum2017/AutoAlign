@@ -2,7 +2,7 @@ Option Explicit
 
 Private Const AA_DRAFT_TOLERANCE_MM As Double = 0.0001
 Private Const AA_DRAFT_ANGLE_TOLERANCE As Double = 0.000001
-Private Const AA_DRAFT_CUT_ORIGIN_FIELD As String = "AADraftCutOrigin"
+Private Const AA_DRAFT_ORIGIN_FIELD As String = "AADraftOrigin"
 
 Private Type AADraftMember
     Present As Boolean
@@ -31,7 +31,7 @@ Private mDesigns() As AADraftMember, mCuts() As AADraftMember
 Private mUndoSources() As AADraftMember
 Private mCutSlots() As AADraftCutSlot
 Private mCount As Long, mCutCount As Long
-Private mDraftCutOriginPrefix As String
+Private mDraftOriginPrefix As String
 
 Friend Property Get DesignCount() As Long
     DesignCount = mCount
@@ -152,7 +152,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
                            ByVal draftDoc As Document) As ShapeRange
     Dim placements As Collection, placement As AAPlacement
     Dim design As Shape, cut As Shape, result As ShapeRange
-    Dim cutOriginField As DataField
+    Dim originField As DataField
     Dim used() As Boolean, originalAngles() As Double
     Dim i As Long
 
@@ -163,8 +163,8 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
     ReDim mCutSlots(1 To mCount)
     Set result = New ShapeRange
     If Not draftDoc Is Nothing Then
-        Set cutOriginField = draftDoc.DataFields.Add(AA_DRAFT_CUT_ORIGIN_FIELD)
-        mDraftCutOriginPrefix = CStr(ObjPtr(draftDoc)) & "/" & Format$(Now, "yyyymmddhhnnss") & "/"
+        Set originField = draftDoc.DataFields.Add(AA_DRAFT_ORIGIN_FIELD)
+        mDraftOriginPrefix = CStr(ObjPtr(draftDoc)) & "/" & Format$(Now, "yyyymmddhhnnss") & "/"
     End If
     ReDim used(0 To entryCount - 1)
     ReDim originalAngles(0 To entryCount - 1)
@@ -181,6 +181,9 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
         OrientAndPlace design, placement, False, originalAngles(placement.DesignIndex), _
             settings, pageCenterX, pageCenterY
         CaptureMember mDesigns(i), placement.AreaIndex, placement.DesignIndex, design
+        If placement.CutIndex < 0 And Not originField Is Nothing Then
+            TagDraftOrigin design, originField
+        End If
         result.Add design
 
         If placement.CutIndex >= 0 And placement.CreatesCutLine And _
@@ -190,8 +193,8 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
             OrientAndPlace cut, placement, True, originalAngles(placement.CutIndex), _
                 settings, pageCenterX, pageCenterY
             CaptureMember mCuts(i), placement.AreaIndex, placement.CutIndex, cut
-            If Not cutOriginField Is Nothing Then
-                cut.ObjectData.Add cutOriginField, mDraftCutOriginPrefix & CStr(mCuts(i).StaticID)
+            If Not originField Is Nothing Then
+                TagDraftOrigin cut, originField
             End If
             result.Add cut
             mCutCount = mCutCount + 1
@@ -212,6 +215,13 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
     BindDraftCutSlots placements
     Set PlaceDraft = result
 End Function
+
+Private Sub TagDraftOrigin(ByVal placed As Shape, ByVal originField As DataField)
+    Dim origin As DataItem
+    ' PlaceDraft juga bisa menggandakan proxy yang sudah memiliki field ini.
+    Set origin = placed.ObjectData.Add(originField)
+    origin.Value = mDraftOriginPrefix & CStr(placed.StaticID)
+End Sub
 
 Private Sub BindDraftCutSlots(ByVal placements As Collection)
     Dim physicalSlots As Object, key As String, placed As AAPlacement
@@ -367,49 +377,79 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
     AAProgressStep mCount, mCount
     If Not draftCopies Is Nothing Then
         If byID.Count > mCount + mCutCount Then _
-            ReadDraftCopies targetPage, unit, byID, sharedOwner, unresolvedSources, draftCopies
+            ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies
     End If
 End Sub
 
 Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByVal byID As Object, _
-                            ByRef sharedOwner() As Boolean, ByVal unresolvedSources As Object, _
-                            ByVal draftCopies As Collection)
-    Dim originalIDs As Object, cutOrigins As Object, placed As Shape
-    Dim copyMember As AADraftMember, origin As String
-    Dim i As Long, dxMM As Double, dyMM As Double
+                            ByVal unresolvedSources As Object, ByVal draftCopies As Collection)
+    Dim originalIDs As Object, origins As Object, followers As Object, placed As Shape
+    Dim copyMember As AADraftMember, origin As String, sourceInfo As Variant, followerIndex As Variant
+    Dim members As Collection, linked As Collection
+    Dim i As Long, ownerIndex As Long, sourceIndex As Long
+    Dim dxMM As Double, dyMM As Double
     Set originalIDs = CreateObject("Scripting.Dictionary")
-    Set cutOrigins = CreateObject("Scripting.Dictionary")
+    Set origins = CreateObject("Scripting.Dictionary")
+    Set followers = CreateObject("Scripting.Dictionary")
     For i = 1 To mCount
         AAProgressPulse
         originalIDs.Add mDesigns(i).StaticID, True
+        sourceIndex = mCutSlots(i).SourceIndex
+        If sourceIndex < 0 Then
+            origins.Add mDraftOriginPrefix & CStr(mDesigns(i).StaticID), Array(i, False)
+        End If
         If mCuts(i).Present Then
             originalIDs.Add mCuts(i).StaticID, True
-            If Not sharedOwner(i) And Not unresolvedSources.Exists(mCutSlots(i).SourceIndex) Then
-                cutOrigins.Add mDraftCutOriginPrefix & CStr(mCuts(i).StaticID), i
+            If Not unresolvedSources.Exists(sourceIndex) Then
+                origins.Add mDraftOriginPrefix & CStr(mCuts(i).StaticID), Array(i, True)
             End If
+        End If
+        ownerIndex = mCutSlots(i).PhysicalOwner
+        If ownerIndex > 0 And ownerIndex <> i Then
+            If followers.Exists(ownerIndex) Then
+                Set linked = followers(ownerIndex)
+            Else
+                Set linked = New Collection
+                followers.Add ownerIndex, linked
+            End If
+            linked.Add i
         End If
     Next i
     For Each placed In targetPage.Shapes
         AAProgressPulse
         If Not originalIDs.Exists(CLng(placed.StaticID)) Then
-            origin = DraftCutOrigin(placed)
-            If Not cutOrigins.Exists(origin) Then Err.Raise vbObjectError + 5248, _
+            origin = DraftOrigin(placed)
+            If Not origins.Exists(origin) Then Err.Raise vbObjectError + 5248, _
                 "AAResultBuilder", "Objek tambahan /" & CStr(placed.StaticID) & _
-                " tidak dikenali sebagai salinan Cut Line dengan satu Design. Batalkan penambahan objek tersebut."
-            i = CLng(cutOrigins(origin))
-            copyMember = mCuts(i)
+                " tidak dikenali. Duplikat Design standalone atau Cut Line dengan pasangan yang terpetakan."
+            sourceInfo = origins(origin)
+            i = CLng(sourceInfo(0))
+            If CBool(sourceInfo(1)) Then
+                copyMember = mCuts(i)
+            Else
+                copyMember = mDesigns(i)
+            End If
             copyMember.StaticID = placed.StaticID
             Call ResolveTranslatedMember(copyMember, byID, unit, dxMM, dyMM)
-            draftCopies.Add Array(i, dxMM, dyMM)
+            Set members = New Collection
+            members.Add i
+            If followers.Exists(i) Then
+                Set linked = followers(i)
+                For Each followerIndex In linked
+                    AAProgressPulse
+                    members.Add followerIndex
+                Next followerIndex
+            End If
+            draftCopies.Add Array(members, dxMM, dyMM)
         End If
     Next placed
 End Sub
 
-Private Function DraftCutOrigin(ByVal placed As Shape) As String
+Private Function DraftOrigin(ByVal placed As Shape) As String
     Dim item As DataItem
     For Each item In placed.ObjectData
-        If item.DataField.Name = AA_DRAFT_CUT_ORIGIN_FIELD Then
-            If VarType(item.Value) = vbString Then DraftCutOrigin = CStr(item.Value)
+        If item.DataField.Name = AA_DRAFT_ORIGIN_FIELD Then
+            If VarType(item.Value) = vbString Then DraftOrigin = CStr(item.Value)
             Exit Function
         End If
     Next item

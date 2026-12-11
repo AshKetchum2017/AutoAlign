@@ -487,7 +487,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
 
     For i = designCount + 1 To finalPlan.DesignCount
         Set placement = finalPlan.Placements(i)
-        mDraftReport.RecordCreated placement, True
+        mDraftReport.RecordCreated placement, Not cuts(i) Is Nothing
     Next i
     designCount = resultBuilder.DesignCount
     cutCount = resultBuilder.CutCount
@@ -617,8 +617,9 @@ Private Sub CloseOwnedDraft(ByVal draftDoc As Document)
 End Sub
 
 Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALayoutPlan
-    Dim result As AALayoutPlan, basePlacements As Collection
-    Dim placement As AAPlacement, source As AAPlacement, copyInfo As Variant
+    Dim result As AALayoutPlan, basePlacements As Collection, members As Collection
+    Dim placement As AAPlacement, source As AAPlacement, owner As AAPlacement
+    Dim copyInfo As Variant, memberIndex As Variant
     If draftCopies.Count = 0 Then
         Set FinalizePlanWithCopies = mDraftPlan
         Exit Function
@@ -632,11 +633,21 @@ Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALa
         result.Add placement
     Next placement
     For Each copyInfo In draftCopies
-        AAProgressPulse
-        Set source = basePlacements(CLng(copyInfo(0)))
-        Set placement = source.CopyForPlan()
-        placement.Translate CDbl(copyInfo(1)), CDbl(copyInfo(2))
-        result.Add placement
+        Set members = copyInfo(0)
+        Set owner = Nothing
+        For Each memberIndex In members
+            AAProgressPulse
+            Set source = basePlacements(CLng(memberIndex))
+            Set placement = source.CopyForPlan()
+            placement.Translate CDbl(copyInfo(1)), CDbl(copyInfo(2))
+            If owner Is Nothing Then
+                Set owner = placement
+            Else
+                placement.SuppressCutLine
+                placement.SetCutTemplateOwner owner
+            End If
+            result.Add placement
+        Next memberIndex
     Next copyInfo
     Set FinalizePlanWithCopies = result
 End Function
