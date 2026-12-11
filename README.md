@@ -321,6 +321,8 @@ Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identita
 - **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu. Pada Cut Line bersama, salinan Design tetap berada di kelompok masing-masing dengan pergeseran yang sama.
 - **Template Cut Line bersama yang asli** tetap memakai posisi hasil Process. Pertahankan ukuran, rotasi, dan layer kontur serta salinannya.
 
+Di setiap subgrup yang menerima duplikat, Z-order mengikuti posisi akhir anggota dari baris atas ke bawah, lalu kiri ke kanan. Toleransi pusat Y dalam satu baris adalah **1 mm** terhadap anggota tertinggi pada baris itu.
+
 Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk salinan dalam satu langkah Undo/Redo. Ringkasan Hasil mencatat jumlah pada saat Finalize. Objek tambahan tanpa sumber yang dikenali atau Cut Line dengan relasi yang belum terpetakan memblokir Finalize. Untuk memeriksa gap, collision, batas area, dan mark setelah edit, gunakan **Periksa Susunan** pada hasil yang sudah difinalisasi. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
 
 ### Kembali ke pengaturan sebelum Finalize

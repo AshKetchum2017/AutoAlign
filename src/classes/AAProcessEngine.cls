@@ -474,7 +474,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing
     resultBuilder.ApplyDraftTranslations designs, cuts, draftMoves
     groupingStarted = Timer
-    Set resultSelection = resultBuilder.GroupDraft(designs, cuts, mutationStarted)
+    Set resultSelection = resultBuilder.GroupDraft(designs, cuts, designCount, mutationStarted)
     groupingMS = AAExperimentElapsedMS(groupingStarted)
     resultSelection.CreateSelection
     AAProgressCheckCancelled

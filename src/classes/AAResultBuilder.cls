@@ -514,6 +514,7 @@ Private Function ResolveMember(ByRef member As AADraftMember, ByVal byID As Obje
 End Function
 
 Friend Function GroupDraft(ByRef designs() As Shape, ByRef cuts() As Shape, _
+                           ByVal originalDesignCount As Long, _
                            ByRef mutationStarted As Boolean) As ShapeRange
     Dim i As Long, j As Long
     Dim sourceBuckets As Object, parentBuckets As Object
@@ -537,10 +538,10 @@ Friend Function GroupDraft(ByRef designs() As Shape, ByRef cuts() As Shape, _
     For i = 1 To mCount
         AAProgressPulse
         AddToBucket sourceBuckets, sourceOrder, mDesigns(i).AreaIndex, _
-            mDesigns(i).EntryIndex, AA_ROLE_DESIGN, designs(i)
+            mDesigns(i).EntryIndex, AA_ROLE_DESIGN, designs(i), (i > originalDesignCount)
         If Not cuts(i) Is Nothing Then _
             AddToBucket sourceBuckets, sourceOrder, mCuts(i).AreaIndex, _
-                mCuts(i).EntryIndex, AA_ROLE_CUT_LINE, cuts(i)
+                mCuts(i).EntryIndex, AA_ROLE_CUT_LINE, cuts(i), (i > originalDesignCount)
     Next i
 
     Set parentBuckets = CreateObject("Scripting.Dictionary")
@@ -624,7 +625,8 @@ End Sub
 
 Private Sub AddToBucket(ByVal buckets As Object, ByVal keyOrder As Collection, _
                         ByVal areaIndex As Long, ByVal entryIndex As Long, _
-                        ByVal roleLabel As String, ByVal member As Shape)
+                        ByVal roleLabel As String, ByVal member As Shape, _
+                        Optional ByVal orderByPosition As Boolean = False)
     Dim key As String
     Dim bucket As AAGroupBucket
 
@@ -638,5 +640,5 @@ Private Sub AddToBucket(ByVal buckets As Object, ByVal keyOrder As Collection, _
     Else
         Set bucket = buckets(key)
     End If
-    bucket.Add member
+    bucket.Add member, orderByPosition
 End Sub

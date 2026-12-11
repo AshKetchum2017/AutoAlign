@@ -1,7 +1,5 @@
 Option Explicit
 
-Private Const AA_REGISTRATION_ROW_TOLERANCE_MM As Double = 1#
-
 Private Type AAObjectEntry
     RoleLabel As String
     StaticID As Long
@@ -303,7 +301,7 @@ Public Function RegisterSelection(ByVal roleLabel As String, ByVal selectedShape
     ValidateSelection selectedShapes, sourceDoc, sourcePage
 
     ' Selesaikan pembacaan posisi/pengurutan sebelum mengubah data daftar.
-    BuildSelectionOrder selectedShapes, sourceDoc, order
+    AABuildShapeRowOrder selectedShapes, sourceDoc.Unit, order
     If mCount = 0 Then
         Set mSourceDocument = sourceDoc
         mSourcePageIndex = sourcePage.Index
@@ -343,7 +341,7 @@ Public Sub RegisterSelectionPairs(ByVal selectedShapes As ShapeRange, _
         End If
     Next i
     cutID = ids(1)
-    BuildSelectionOrder designShapes, sourceDoc, order
+    AABuildShapeRowOrder designShapes, sourceDoc.Unit, order
     If mCount = 0 Then
         Set mSourceDocument = sourceDoc
         mSourcePageIndex = sourcePage.Index
@@ -396,78 +394,6 @@ Private Function EntryIndexForID(ByVal staticID As Long) As Long
         End If
     Next i
 End Function
-
-Private Sub BuildSelectionOrder(ByVal selectedShapes As ShapeRange, _
-                                ByVal sourceDoc As Document, ByRef order() As Long)
-    Dim leftX() As Double, centerY() As Double, staticIDs() As Long
-    Dim selectedShape As Shape
-    Dim x As Double, y As Double, width As Double, height As Double
-    Dim sourceUnit As cdrUnit
-    Dim itemCount As Long, i As Long, j As Long, candidate As Long
-    Dim firstInRow As Long, lastInRow As Long, rowY As Double
-
-    itemCount = selectedShapes.Count
-    ReDim order(1 To itemCount)
-    order(1) = 1
-    If itemCount = 1 Then Exit Sub
-    ReDim leftX(1 To itemCount)
-    ReDim centerY(1 To itemCount)
-    ReDim staticIDs(1 To itemCount)
-    sourceUnit = sourceDoc.Unit
-    For i = 1 To itemCount
-        Set selectedShape = selectedShapes(i)
-        selectedShape.GetBoundingBox x, y, width, height
-        leftX(i) = Application.ConvertUnits(x, sourceUnit, cdrMillimeter)
-        centerY(i) = Application.ConvertUnits(y + height / 2#, sourceUnit, cdrMillimeter)
-        staticIDs(i) = CLng(selectedShape.StaticID)
-        order(i) = i
-    Next i
-
-    ' Y tertinggi menetapkan awal tiap baris. Posisi sama memakai StaticID
-    ' agar urutan tetap konsisten meskipun urutan SelectionRange berbeda.
-    For i = 2 To itemCount
-        candidate = order(i)
-        j = i - 1
-        Do While j >= 1
-            If centerY(order(j)) > centerY(candidate) Then Exit Do
-            If centerY(order(j)) = centerY(candidate) Then
-                If staticIDs(order(j)) <= staticIDs(candidate) Then Exit Do
-            End If
-            order(j + 1) = order(j)
-            j = j - 1
-        Loop
-        order(j + 1) = candidate
-    Next i
-
-    firstInRow = 1
-    Do While firstInRow <= itemCount
-        rowY = centerY(order(firstInRow))
-        lastInRow = firstInRow
-        Do While lastInRow < itemCount
-            ' Cadangan 1e-9 mm hanya mengatasi pembulatan konversi tepat 1 mm.
-            If rowY - centerY(order(lastInRow + 1)) > _
-                AA_REGISTRATION_ROW_TOLERANCE_MM + 0.000000001 Then Exit Do
-            lastInRow = lastInRow + 1
-        Loop
-        For i = firstInRow + 1 To lastInRow
-            candidate = order(i)
-            j = i - 1
-            Do While j >= firstInRow
-                If leftX(order(j)) < leftX(candidate) Then Exit Do
-                If leftX(order(j)) = leftX(candidate) Then
-                    If centerY(order(j)) > centerY(candidate) Then Exit Do
-                    If centerY(order(j)) = centerY(candidate) Then
-                        If staticIDs(order(j)) <= staticIDs(candidate) Then Exit Do
-                    End If
-                End If
-                order(j + 1) = order(j)
-                j = j - 1
-            Loop
-            order(j + 1) = candidate
-        Next i
-        firstInRow = lastInRow + 1
-    Loop
-End Sub
 
 Public Sub RemoveAt(ByVal index As Long)
     Dim i As Long
