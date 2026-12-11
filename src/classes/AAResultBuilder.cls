@@ -6,9 +6,12 @@ Private Const AA_DRAFT_LINEAR_TOLERANCE As Double = 0.000001
 Private Const AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM As Double = 0.0005
 Private Const AA_DRAFT_RADIANS_PER_DEGREE As Double = 0.0174532925199433
 Private Const AA_DRAFT_ORIGIN_FIELD As String = "AADraftOrigin"
+Private Const AA_DRAFT_REFERENCE_LAYER As String = "AA Draft Design Reference"
+Private Const AA_DRAFT_INSPECT_DETAIL_LIMIT As Long = 10
 
 Private Type AADraftMember
     Present As Boolean
+    DraftReference As Boolean
     StaticID As Long
     LayerIndex As Long
     LayerName As String
@@ -59,7 +62,8 @@ End Sub
 Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes() As Shape, _
                              ByVal draftWidth As Double, ByVal draftHeight As Double, _
                              ByRef draftDoc As Document, ByRef proxies() As Shape)
-    Dim outlines() As Curve, pageItem As Page, designLayer As Layer, cutLayer As Layer
+    Dim outlines() As Curve, pageItem As Page
+    Dim designLayer As Layer, referenceLayer As Layer, cutLayer As Layer
     Dim targetLayer As Layer, proxy As Shape, i As Long, count As Long
 
     count = objects.Count
@@ -77,12 +81,17 @@ Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes(
     pageItem.SetSize draftWidth, draftHeight
     pageItem.Name = "Auto Align Draft"
     Set designLayer = pageItem.CreateLayer("AA Draft Design")
+    Set referenceLayer = pageItem.CreateLayer(AA_DRAFT_REFERENCE_LAYER)
     Set cutLayer = pageItem.CreateLayer("AA Draft Cut Line")
     AAProgressStage "Menyiapkan lembar kerja draft"
     For i = 0 To count - 1
         AAProgressStep i, count
         Set targetLayer = designLayer
-        If objects.RoleAt(i) = AA_ROLE_CUT_LINE Then Set targetLayer = cutLayer
+        If objects.RoleAt(i) = AA_ROLE_CUT_LINE Then
+            Set targetLayer = cutLayer
+        ElseIf objects.CutPartnerIDAt(i) <> 0 Then
+            Set targetLayer = referenceLayer
+        End If
         With mUndoSources(i)
             If outlines(i) Is Nothing Then
                 Set proxy = targetLayer.CreateRectangle2(.LeftMM, .TopMM - .HeightMM, _
@@ -113,28 +122,75 @@ Private Function DraftOutline(ByVal source As Shape) As Curve
     On Error GoTo 0
 End Function
 
-Friend Sub SelectDraftPair(ByVal draftPage As Page, ByVal entryIndex As Long)
-    Dim selected As New ShapeRange, design As Shape, cut As Shape
-    Dim i As Long, ownerIndex As Long
+Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected As Shape, _
+                                       ByRef highlights As Collection) As String
+    Dim onPage As Shape, design As Shape
+    Dim selectedID As Long, origin As String, ownerIndex As Long
+    Dim i As Long, matches As Long, unresolved As Long, isCopy As Boolean
+    Dim header As String, detail As String, row As String
+    Set highlights = New Collection
+    selectedID = selected.StaticID
+    Set onPage = draftPage.FindShape(StaticID:=selectedID, Recursive:=False)
+    If onPage Is Nothing Then Err.Raise vbObjectError + 5247, _
+        "AAResultBuilder", "Pilih satu Cut Line atau Design standalone pada halaman draft."
+    origin = DraftOrigin(onPage)
     For i = 1 To mCount
-        If mDesigns(i).EntryIndex = entryIndex Then
-            Set design = draftPage.FindShape(StaticID:=mDesigns(i).StaticID, Recursive:=False)
-            If design Is Nothing Then Err.Raise vbObjectError + 5243, "AAResultBuilder", _
-                "Design belum ditemukan pada lembar kerja draft."
-            selected.Add design
-            ownerIndex = mCutSlots(i).PhysicalOwner
-            If ownerIndex > 0 Then
-                Set cut = draftPage.FindShape(StaticID:=mCuts(ownerIndex).StaticID, Recursive:=False)
-                If cut Is Nothing Then Err.Raise vbObjectError + 5246, "AAResultBuilder", _
-                    "Cut Line belum ditemukan pada lembar kerja draft."
-                selected.Add cut
+        If mCuts(i).Present Then
+            If selectedID = mCuts(i).StaticID Or origin = mDraftOriginPrefix & CStr(mCuts(i).StaticID) Then
+                ownerIndex = i
+                Exit For
             End If
-            selected.CreateSelection
-            Exit Sub
+        ElseIf mCutSlots(i).SourceIndex < 0 Then
+            If selectedID = mDesigns(i).StaticID Or origin = mDraftOriginPrefix & CStr(mDesigns(i).StaticID) Then
+                DescribeDraftSelection = "Design standalone /" & CStr(selectedID) & _
+                    " berasal dari Design /" & CStr(mUndoSources(mDesigns(i).EntryIndex).StaticID) & _
+                    " di area " & CStr(mDesigns(i).AreaIndex + 1) & "."
+                Exit Function
+            End If
         End If
     Next i
-    Err.Raise vbObjectError + 5247, "AAResultBuilder", "Design ini tidak menghasilkan objek pada draft."
-End Sub
+    If ownerIndex = 0 Then Err.Raise vbObjectError + 5247, _
+        "AAResultBuilder", "Pilih satu Cut Line atau Design standalone yang dikenali di draft."
+
+    isCopy = (selectedID <> mCuts(ownerIndex).StaticID)
+    header = "Cut draft /" & CStr(selectedID) & " dari sumber Cut /" & _
+        CStr(mUndoSources(mCuts(ownerIndex).EntryIndex).StaticID)
+    If isCopy Then header = header & vbCrLf & "Salinan dari Cut draft /" & CStr(mCuts(ownerIndex).StaticID)
+    For i = 1 To mCount
+        If mCutSlots(i).PhysicalOwner = ownerIndex Then
+            matches = matches + 1
+            row = "Area " & CStr(mDesigns(i).AreaIndex + 1) & _
+                " - Design sumber /" & CStr(mUndoSources(mDesigns(i).EntryIndex).StaticID)
+            Set design = draftPage.FindShape(StaticID:=mDesigns(i).StaticID, Recursive:=False)
+            If design Is Nothing Then
+                row = row & " (referensi hilang)"
+            ElseIf Not isCopy Then
+                highlights.Add design
+                row = row & ", draft /" & CStr(mDesigns(i).StaticID)
+            End If
+            If matches <= AA_DRAFT_INSPECT_DETAIL_LIMIT Then detail = detail & vbCrLf & row
+        ElseIf mCutSlots(i).PhysicalOwner = 0 And mCutSlots(i).SourceIndex = mCuts(ownerIndex).EntryIndex Then
+            unresolved = unresolved + 1
+        End If
+    Next i
+    If isCopy Then
+        Set onPage = draftPage.FindShape(StaticID:=mCuts(ownerIndex).StaticID, Recursive:=False)
+        If onPage Is Nothing Then
+            header = header & vbCrLf & "Pulihkan Cut asal sebelum Finalize."
+        ElseIf unresolved > 0 Then
+            header = header & vbCrLf & "Relasi salinan belum lengkap untuk Finalize."
+        Else
+            header = header & vbCrLf & CStr(matches) & " Design akan dibuat saat Finalize."
+        End If
+    Else
+        header = header & vbCrLf & CStr(matches) & " Design terhubung."
+    End If
+    If matches > AA_DRAFT_INSPECT_DETAIL_LIMIT Then _
+        detail = detail & vbCrLf & "+ " & CStr(matches - AA_DRAFT_INSPECT_DETAIL_LIMIT) & " Design lainnya."
+    If unresolved > 0 Then detail = detail & vbCrLf & _
+        CStr(unresolved) & " relasi lain dari sumber Cut ini belum terpetakan."
+    DescribeDraftSelection = header & vbCrLf & detail
+End Function
 
 Friend Sub ResolveProductionSources(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                                     ByRef sources() As Shape)
@@ -159,7 +215,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
                            ByVal draftDoc As Document) As ShapeRange
     Dim placements As Collection, placement As AAPlacement
     Dim design As Shape, cut As Shape, result As ShapeRange
-    Dim originField As DataField
+    Dim originField As DataField, referenceLayer As Layer
     Dim used() As Boolean, originalAngles() As Double
     Dim i As Long
 
@@ -188,11 +244,17 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
         OrientAndPlace design, placement, False, originalAngles(placement.DesignIndex), _
             settings, pageCenterX, pageCenterY
         CaptureMember mDesigns(i), placement.AreaIndex, placement.DesignIndex, design
+        mDesigns(i).DraftReference = (Not draftDoc Is Nothing And _
+            mDesigns(i).LayerName = AA_DRAFT_REFERENCE_LAYER)
         If placement.CutIndex < 0 And Not originField Is Nothing Then
             TagDraftOrigin design, originField
             CaptureDraftLinear design, mDesigns(i)
         End If
-        result.Add design
+        If mDesigns(i).DraftReference Then
+            If referenceLayer Is Nothing Then Set referenceLayer = design.Layer
+        Else
+            result.Add design
+        End If
 
         If placement.CutIndex >= 0 And placement.CreatesCutLine And _
            (sharedCutOwnerIndex < 0 Or placement.DesignIndex = sharedCutOwnerIndex) Then
@@ -222,6 +284,14 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
 
     AAProgressStep placements.Count, placements.Count
     BindDraftCutSlots placements
+    If Not draftDoc Is Nothing Then
+        ' Sisakan hanya kontur yang benar-benar dipakai oleh rencana draft.
+        For i = 0 To entryCount - 1
+            AAProgressPulse
+            If Not used(i) Then sourceShapes(i).Delete
+        Next i
+        If Not referenceLayer Is Nothing Then referenceLayer.Editable = False
+    End If
     Set PlaceDraft = result
 End Function
 
@@ -623,7 +693,7 @@ Private Function FindDraftMember(ByRef member As AADraftMember, ByVal byID As Ob
         "AAResultBuilder", "Objek draft /" & CStr(member.StaticID) & _
         " tidak ditemukan di tingkat atas halaman. Periksa Undo atau pulihkan susunan draft."
     Set placed = byID(member.StaticID)
-    If Not placed.Layer.Editable Then Err.Raise vbObjectError + 5244, _
+    If Not member.DraftReference And Not placed.Layer.Editable Then Err.Raise vbObjectError + 5244, _
         "AAResultBuilder", "Layer objek draft /" & CStr(member.StaticID) & " tidak dapat diedit."
     If placed.Layer.Index <> member.LayerIndex Or placed.Layer.Name <> member.LayerName Then _
         RaiseDraftPoseChanged member.StaticID

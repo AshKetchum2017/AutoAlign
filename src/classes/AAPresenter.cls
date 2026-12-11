@@ -114,10 +114,8 @@ End Sub
 Public Sub SelectObjectPair(ByVal index As Long)
     Dim doc As Document, page As Page, design As Shape, cut As Shape
     Dim selected As New ShapeRange, id As Long
-    If HasPendingDraft Then
-        mDraftEngine.SelectDraftPair index
-        Exit Sub
-    End If
+    If HasPendingDraft Then Err.Raise vbObjectError + 5437, _
+        "AAPresenter", "Pilih Cut Line di kanvas draft lalu klik Lihat Pasangan."
     If Application.Documents.Count = 0 Then Err.Raise vbObjectError + 5436, _
         "AAPresenter", "Tidak ada dokumen aktif."
     Set doc = ActiveDocument: Set page = doc.ActivePage
@@ -141,6 +139,11 @@ Public Sub SelectObjectPair(ByVal index As Long)
     selected.Add design
     selected.CreateSelection
 End Sub
+
+Friend Function DescribeDraftSelection(ByRef highlights As Collection) As String
+    If Not HasPendingDraft Then Exit Function
+    DescribeDraftSelection = mDraftEngine.DescribeDraftSelection(highlights)
+End Function
 
 Private Function FindPairShape(ByVal shapes As Shapes, ByVal id As Long) As Shape
     Dim item As Shape, found As Shape

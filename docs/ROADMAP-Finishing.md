@@ -33,6 +33,8 @@ Finalize menerapkan pergeseran dan rotasi Design standalone serta Cut fisik deng
 
 Deteksi perubahan kontur dan pemeriksaan clearance untuk draft yang diedit mengikuti tahap validasi.
 
+**Lihat Pasangan** membaca satu Cut yang dipilih di kanvas draft dan menampilkan Design pengikutnya dari relasi ke Cut fisik. Design berpasangan berada di layer referensi terkunci dan disorot sementara saat ringkasan tampil. Kontur yang dapat diedit di draft adalah Cut Line dan Design standalone. [Peta Process ke Finalize](code-flows/process-finalize.md)
+
 ### Undo/Redo dengan lembar kerja draft terpisah
 
 Process membuka draft sementara berisi kontur atau kotak batas. Operator menggeser kontur di draft, lalu Finalize mengecek sumber dan menerapkan susunan ke artwork asli di dokumen produksi dalam satu CommandGroup. Undo Process melepas draft yang sedang diedit. Penampilan artwork lengkap tetap menjadi pilihan untuk pendalaman workflow draft.

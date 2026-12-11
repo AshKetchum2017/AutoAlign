@@ -304,7 +304,7 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     placementMS = AAExperimentElapsedMS(placementStarted)
     operation = "memilih objek draft"
     EnsureLayoutPickTool
-    resultSelection.CreateSelection
+    If resultSelection.Count > 0 Then resultSelection.CreateSelection
     AADebugStageEnd perfStage, perfStarted
     AADebugMemory "After build draft"
     perfStage = vbNullString
@@ -545,13 +545,19 @@ FinalizeFailed:
         designCount, cutCount, started, groupingMS, 0, errorNumber
 End Sub
 
-Friend Sub SelectDraftPair(ByVal entryIndex As Long)
+Friend Function DescribeDraftSelection(ByRef highlights As Collection) As String
+    Dim selected As ShapeRange
     If Not LayoutDocumentIsOpen(mDraftDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen draft sudah ditutup."
     If Not ActiveDocument Is mDraftDocument Then Err.Raise vbObjectError + 5394, _
-        "AAProcessEngine", "Aktifkan dokumen draft untuk menyeleksi pasangan."
-    mDraft.SelectDraftPair mDraftDocument.ActivePage, entryIndex
-End Sub
+        "AAProcessEngine", "Aktifkan dokumen draft untuk melihat pasangan."
+    If mDraftDocument.ActivePage.Index <> mDraftPage.Index Then Err.Raise vbObjectError + 5395, _
+        "AAProcessEngine", "Aktifkan halaman draft untuk melihat pasangan."
+    Set selected = mDraftDocument.SelectionRange
+    If selected.Count <> 1 Then Err.Raise vbObjectError + 5247, _
+        "AAProcessEngine", "Pilih satu Cut Line atau Design standalone di kanvas draft."
+    DescribeDraftSelection = mDraft.DescribeDraftSelection(mDraftDocument.ActivePage, selected(1), highlights)
+End Function
 
 Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean
     On Error GoTo DiscardFailed

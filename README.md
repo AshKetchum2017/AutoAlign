@@ -67,7 +67,7 @@ Untuk pendaftaran melalui `cmdSetDesign`/`cmdSetCutLine`, pilih baris Design lal
 - **Ctrl/Shift** dapat memilih beberapa Design untuk diberi pasangan yang sama; baris Cut Line diabaikan. Pilihan berbeda ditampilkan sebagai **Campuran** tanpa mengubah hubungan sampai pengguna memilih Cut Line atau **Tanpa Cut Line**.
 - Untuk standalone, pilih **Tanpa Cut Line** pada Design terkait. **Process Minimum/Medium** menerima campuran standalone dan pasangan; Cut Line yang terdaftar harus dipakai sedikitnya satu Design. **Optimize/Periksa Susunan** dijalankan terpisah antara standalone dan pasangan; daftar standalone tidak memuat baris Cut Line.
 - Menghapus baris Cut Line mempertahankan ID pasangan pada Design dan menampilkan **Pasangan hilang /ID**. Pilih ulang pasangan atau lepaskan secara eksplisit. Remove/Clear hanya mengubah daftar, bukan objek dokumen. Quantity dan rotasi tetap mengikuti Design.
-- **Pilih Pasangan** (`cmdSelectPair`) aktif ketika tepat satu Design dipilih. Tombol menyeleksi Design beserta Cut Line-nya pada dokumen/halaman sumber, atau Design saja bila tanpa pasangan. Jika salah satu ID hilang, seleksi dokumen dipertahankan.
+- Sebelum Process, **Pilih Pasangan** (`cmdSelectPair`) aktif ketika tepat satu Design dipilih. Tombol menyeleksi Design beserta Cut Line-nya pada dokumen/halaman sumber, atau Design saja bila tanpa pasangan. Jika salah satu ID hilang, seleksi dokumen dipertahankan.
 - Process, Optimize, dan Periksa Susunan membaca hubungan berdasarkan ID yang sama. ID pasangan yang hilang ditolak sebelum pemrosesan. **Process Minimum/Medium** mendukung beberapa kelompok Cut bersama serta anggota standalone. Standalone mempertahankan pilihan rotasinya sendiri dan tidak ikut irisan rotasi Cut bersama. **Optimize/Periksa Susunan** menerima standalone, satu Cut bersama, atau pasangan satu-per-satu; untuk hasil dengan beberapa kelompok Cut bersama, daftarkan dan jalankan satu kelompok Cut dalam satu operasi. Keduanya juga mendukung daftar yang hanya berisi Cut Line.
 - Hubungan berlaku selama daftar aktif; Clear, penghapusan Design, atau penutupan form membuang hubungan terkait. Hubungan tidak disimpan ke registry atau dokumen.
 
@@ -315,6 +315,8 @@ Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identita
 
 ### Edit draft sebelum Finalize
 
+Cut Line dan Design standalone dapat diedit di kanvas draft. Kontur Design berpasangan terlihat pada layer referensi yang terkunci.
+
 - **Design standalone** bisa digeser dan diputar langsung di lembar kerja.
 - **Pasangan satu-per-satu** digeser dan diputar melalui Cut Line. Biarkan kontur Design di tempatnya sampai Finalize. AutoAlign menerapkan transformasi Cut Line ke Design, termasuk saat pivot dipindahkan dari pusat objek.
 - **Duplikat Design standalone** dengan menyeret Design sambil klik kanan. Salinan bisa digeser dan diputar secara independen.
@@ -324,6 +326,10 @@ Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identita
 Di setiap subgrup yang menerima duplikat, Z-order mengikuti posisi akhir anggota dari baris atas ke bawah, lalu kiri ke kanan. Toleransi pusat Y dalam satu baris adalah **1 mm** terhadap anggota tertinggi pada baris itu.
 
 Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk salinan dalam satu langkah Undo/Redo. Ringkasan Hasil mencatat jumlah pada saat Finalize. Objek tambahan tanpa sumber yang dikenali atau Cut Line dengan relasi yang belum terpetakan memblokir Finalize. Untuk memeriksa gap, collision, batas area, dan mark setelah edit, gunakan **Periksa Susunan** pada hasil yang sudah difinalisasi. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
+
+### Lihat pasangan di draft
+
+Pilih satu Cut Line di kanvas lalu klik **Lihat Pasangan**. Ringkasan menampilkan ID sumber, ID kontur draft, dan area Design yang mengikuti Cut tersebut. Design referensi disorot selama ringkasan terbuka. Jika yang dipilih adalah Cut hasil duplikat, ringkasan menunjukkan Design yang akan dibuat saat Finalize. Untuk Design standalone, tombol menampilkan identitas sumber dan areanya.
 
 ### Kembali ke pengaturan sebelum Finalize
 
@@ -433,7 +439,7 @@ Repository menyediakan code-behind UserForm, Class Module, dan Standard Module. 
 | CommandButton | `cmdRemove`, `cmdClear` | Menghapus baris terpilih atau mengosongkan daftar. |
 | Label | `lblCutPartner` | Caption **Pasangan Cut Line**. |
 | ComboBox | `cmbCutPartner` | Style `fmStyleDropDownList`; RowSource/ControlSource kosong. Pilihan dan kolom ID diisi kode. |
-| CommandButton | `cmdSelectPair` | Caption **Pilih Pasangan**. |
+| CommandButton | `cmdSelectPair` | **Pilih Pasangan** pada dokumen sumber dan **Lihat Pasangan** saat draft aktif. |
 | Label | `lblRotation` | Caption **Rotasi Design**; beri ruang untuk teks **Rotasi Design (Campuran)**. |
 | ComboBox | `cmbRotation` | Style `fmStyleDropDownList`; pilihan diisi kode. RowSource/ControlSource kosong. |
 | TextBox | `txbQuantity` | Quantity per Design. |
