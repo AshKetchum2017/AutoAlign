@@ -472,7 +472,8 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
         mDraftSettings, mProductionPage.CenterXMM, mProductionPage.CenterYMM, _
         mDraftCutOwnerIndex, Nothing, Nothing)
     resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing, Nothing
-    resultBuilder.ApplyDraftTransforms designs, cuts, draftMoves, mProductionPage.CenterXMM, mProductionPage.CenterYMM
+    resultBuilder.ApplyDraftTransforms designs, cuts, draftMoves, _
+        mProductionPage.CenterXMM, mProductionPage.CenterYMM, mDraftSettings
     groupingStarted = Timer
     Set resultSelection = resultBuilder.GroupDraft(designs, cuts, designCount, mutationStarted)
     groupingMS = AAExperimentElapsedMS(groupingStarted)
@@ -653,9 +654,9 @@ Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection, _
             If angle <> 0# Then
                 ' Putar salinan setelah penempatan di pose awal miliknya.
                 copyIndex = result.DesignCount
-                draftMoves.Add Array(copyIndex, False, dxMM, dyMM, angle)
+                draftMoves.Add Array(copyIndex, False, dxMM, dyMM, angle, owner.AreaIndex, placement.AreaIndex)
                 If placement.CutIndex >= 0 And placement.CreatesCutLine Then _
-                    draftMoves.Add Array(copyIndex, True, dxMM, dyMM, angle)
+                    draftMoves.Add Array(copyIndex, True, dxMM, dyMM, angle, owner.AreaIndex, placement.AreaIndex)
             End If
         Next memberIndex
     Next copyInfo

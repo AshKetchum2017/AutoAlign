@@ -318,8 +318,8 @@ Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identita
 - **Design standalone** bisa digeser dan diputar langsung di lembar kerja.
 - **Pasangan satu-per-satu** digeser dan diputar melalui Cut Line. Biarkan kontur Design di tempatnya sampai Finalize. AutoAlign menerapkan transformasi Cut Line ke Design, termasuk saat pivot dipindahkan dari pusat objek.
 - **Duplikat Design standalone** dengan menyeret Design sambil klik kanan. Salinan bisa digeser dan diputar secara independen.
-- **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu. Pada pasangan satu-per-satu, putar salinan Cut Line untuk memutar pasangan barunya. Pada Cut Line bersama, salinan Design tetap berada di kelompok masing-masing dengan pergeseran yang sama.
-- **Template Cut Line bersama yang asli** memakai pose hasil Process. Salinan template bisa digeser dengan mempertahankan rotasi asal. Pertahankan ukuran dan layer seluruh kontur.
+- **Cut Line bersama lintas kelompok** bisa digeser dan diputar melalui Cut fisiknya. Setiap Design pengikut menerima transformasi yang sama relatif terhadap areanya sendiri.
+- **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Salinan Cut Line bisa digeser dan diputar. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu, di kelompok masing-masing. Pertahankan ukuran dan layer seluruh kontur.
 
 Di setiap subgrup yang menerima duplikat, Z-order mengikuti posisi akhir anggota dari baris atas ke bawah, lalu kiri ke kanan. Toleransi pusat Y dalam satu baris adalah **1 mm** terhadap anggota tertinggi pada baris itu.
 

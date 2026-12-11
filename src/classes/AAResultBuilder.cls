@@ -337,22 +337,22 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                         ByRef designs() As Shape, ByRef cuts() As Shape, _
                         ByRef draftMoves As Collection, ByVal draftCopies As Collection, _
                         ByVal draftDoc As Document)
-    Dim byID As Object, unresolvedSources As Object, placed As Shape
-    Dim sharedOwner() As Boolean
+    Dim byID As Object, unresolvedSources As Object, cutTransforms As Object, placed As Shape
+    Dim transform As Variant
     Dim i As Long, ownerIndex As Long, sourceIndex As Long
     Dim dxMM As Double, dyMM As Double, angle As Double
     Set byID = CreateObject("Scripting.Dictionary")
     Set unresolvedSources = CreateObject("Scripting.Dictionary")
+    Set cutTransforms = CreateObject("Scripting.Dictionary")
     Set draftMoves = New Collection
     ReDim designs(1 To mCount)
     ReDim cuts(1 To mCount)
-    ReDim sharedOwner(1 To mCount)
     For Each placed In targetPage.Shapes
         AAProgressPulse
         byID.Add CLng(placed.StaticID), placed
     Next placed
 
-    ' Hanya slot dengan Cut fisik dan satu relasi yang mengarahkan pose pasangan.
+    ' Tahan edit Cut dari sumber yang masih memiliki relasi tanpa pemilik fisik.
     For i = 1 To mCount
         AAProgressPulse
         sourceIndex = mCutSlots(i).SourceIndex
@@ -360,10 +360,23 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
             ownerIndex = mCutSlots(i).PhysicalOwner
             If ownerIndex = 0 Then
                 unresolvedSources(sourceIndex) = True
-            Else
-                If Not mCuts(ownerIndex).Present Then Err.Raise vbObjectError + 5246, _
+            ElseIf Not mCuts(ownerIndex).Present Then
+                Err.Raise vbObjectError + 5246, _
                     "AAResultBuilder", "Cut fisik untuk relasi draft /" & CStr(i) & " tidak ditemukan."
-                If ownerIndex <> i Then sharedOwner(ownerIndex) = True
+            End If
+        End If
+    Next i
+
+    For i = 1 To mCount
+        AAProgressPulse
+        If mCuts(i).Present Then
+            sourceIndex = mCutSlots(i).SourceIndex
+            If unresolvedSources.Exists(sourceIndex) Then
+                Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
+            Else
+                Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, dxMM, dyMM, angle)
+                If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
+                    cutTransforms.Add i, Array(dxMM, dyMM, angle, mCuts(i).AreaIndex)
             End If
         End If
     Next i
@@ -374,19 +387,17 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         If sourceIndex < 0 Then
             Set designs(i) = ResolveEditedMember(mDesigns(i), byID, unit, draftDoc, dxMM, dyMM, angle)
             If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
-                draftMoves.Add Array(i, False, dxMM, dyMM, angle)
+                draftMoves.Add Array(i, False, dxMM, dyMM, angle, mDesigns(i).AreaIndex, mDesigns(i).AreaIndex)
         Else
             Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
-        End If
-        If mCuts(i).Present Then
-            If sharedOwner(i) Or unresolvedSources.Exists(sourceIndex) Then
-                Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
-            Else
-                Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, dxMM, dyMM, angle)
-                If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then
-                    draftMoves.Add Array(i, False, dxMM, dyMM, angle)
-                    draftMoves.Add Array(i, True, dxMM, dyMM, angle)
-                End If
+            ownerIndex = mCutSlots(i).PhysicalOwner
+            If cutTransforms.Exists(ownerIndex) Then
+                transform = cutTransforms(ownerIndex)
+                draftMoves.Add Array(i, False, transform(0), transform(1), transform(2), _
+                    transform(3), mDesigns(i).AreaIndex)
+                If i = ownerIndex Then _
+                    draftMoves.Add Array(i, True, transform(0), transform(1), transform(2), _
+                        transform(3), mCuts(i).AreaIndex)
             End If
         End If
     Next i
@@ -447,18 +458,15 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
                 copyMember = mDesigns(i)
             End If
             copyMember.StaticID = placed.StaticID
+            Call ResolveEditedMember(copyMember, byID, unit, draftDoc, dxMM, dyMM, angle)
             Set members = New Collection
             members.Add i
             If followers.Exists(i) Then
-                angle = 0#
-                Call ResolveTranslatedMember(copyMember, byID, unit, dxMM, dyMM)
                 Set linked = followers(i)
                 For Each followerIndex In linked
                     AAProgressPulse
                     members.Add followerIndex
                 Next followerIndex
-            Else
-                Call ResolveEditedMember(copyMember, byID, unit, draftDoc, dxMM, dyMM, angle)
             End If
             draftCopies.Add Array(members, dxMM, dyMM, angle)
         End If
@@ -565,8 +573,10 @@ End Sub
 
 Friend Sub ApplyDraftTransforms(ByRef designs() As Shape, ByRef cuts() As Shape, _
                                 ByVal draftMoves As Collection, _
-                                ByVal pageCenterXMM As Double, ByVal pageCenterYMM As Double)
+                                ByVal pageCenterXMM As Double, ByVal pageCenterYMM As Double, _
+                                ByVal settings As AASettings)
     Dim i As Long, movement As Variant, placed As Shape
+    Dim pivotXMM As Double, sourceArea As Long, targetArea As Long
     If draftMoves.Count = 0 Then Exit Sub
     AAProgressStage "Menerapkan perubahan draft", "Design dan Cut Line", 0, draftMoves.Count
     For i = 1 To draftMoves.Count
@@ -578,7 +588,16 @@ Friend Sub ApplyDraftTransforms(ByRef designs() As Shape, ByRef cuts() As Shape,
             Set placed = designs(CLng(movement(0)))
         End If
         ' Penerapan memakai mm, terlepas dari unit saat draft diedit.
-        If CDbl(movement(4)) <> 0# Then placed.RotateEx CDbl(movement(4)), pageCenterXMM, pageCenterYMM
+        If CDbl(movement(4)) <> 0# Then
+            sourceArea = CLng(movement(5)): targetArea = CLng(movement(6))
+            ' Semua area berbagi origin Y. Geser pivot X ke area pengikut.
+            pivotXMM = pageCenterXMM
+            If targetArea <> sourceArea Then
+                pivotXMM = pivotXMM + (settings.AreaLeft(pageCenterXMM, targetArea) - _
+                    settings.AreaLeft(pageCenterXMM, sourceArea))
+            End If
+            placed.RotateEx CDbl(movement(4)), pivotXMM, pageCenterYMM
+        End If
         If CDbl(movement(2)) <> 0# Or CDbl(movement(3)) <> 0# Then _
             placed.Move CDbl(movement(2)), CDbl(movement(3))
     Next i
