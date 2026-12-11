@@ -109,7 +109,7 @@ Private Sub AAUpdatePairEditor()
     If mPresenter.HasPendingDraft Then
         cmdSelectPair.Caption = "Lihat Pasangan"
         cmdSelectPair.enabled = True
-        cmdSelectPair.ControlTipText = "Pilih satu Cut Line di kanvas draft untuk melihat Design yang mengikutinya."
+        cmdSelectPair.ControlTipText = "Pilih satu thumbnail atau Cut Line di draft, lalu lihat pasangannya."
     Else
         cmdSelectPair.Caption = "Pilih Pasangan"
         cmdSelectPair.enabled = (designCount = 1)
@@ -377,11 +377,13 @@ End Sub
 
 Private Sub cmdSelectPair_Click()
     Dim i As Long, designIndex As Long, designCount As Long
+    Dim summary As String
     If mProcessRunning Or AAProgressRunning Then Exit Sub
     If mPresenter Is Nothing Then Exit Sub
     On Error GoTo SelectFailed
     If mPresenter.HasPendingDraft Then
-        AAShowDraftSelection
+        summary = mPresenter.SelectDraftLinks()
+        If Len(summary) > 0 Then MsgBox summary, vbInformation, "Lihat Pasangan"
         Exit Sub
     End If
     For i = 0 To lbxObjects.ListCount - 1
@@ -395,41 +397,6 @@ Private Sub cmdSelectPair_Click()
     Exit Sub
 SelectFailed:
     MsgBox Err.description, vbExclamation, cmdSelectPair.Caption
-End Sub
-
-Private Sub AAShowDraftSelection()
-    Dim highlights As Collection, overlays As New Collection
-    Dim member As Shape, overlay As OnScreenCurve, summary As String
-    Dim errorNumber As Long, errorSource As String, errorText As String
-    summary = mPresenter.DescribeDraftSelection(highlights)
-    On Error GoTo ShowFailed
-    For Each member In highlights
-        AAAddDraftHighlight member, overlays
-    Next member
-    MsgBox summary, vbInformation, "Lihat Pasangan"
-    GoTo ClearHighlights
-ShowFailed:
-    errorNumber = Err.Number: errorSource = Err.Source: errorText = Err.Description
-ClearHighlights:
-    On Error Resume Next
-    For Each overlay In overlays
-        overlay.Hide
-    Next overlay
-    On Error GoTo 0
-    If errorNumber <> 0 Then Err.Raise errorNumber, errorSource, errorText
-End Sub
-
-Private Sub AAAddDraftHighlight(ByVal member As Shape, ByVal overlays As Collection)
-    Dim overlay As OnScreenCurve
-    ' Ringkasan tetap tersedia bila efek visual gagal di host.
-    On Error GoTo HighlightUnavailable
-    Set overlay = Application.CreateOnScreenCurve
-    overlay.SetCurve member.DisplayCurve
-    overlay.SetPen RGB(0, 255, 255), 3, cdrOnScreenCurvePenSolid
-    overlay.SetNoBrush
-    overlays.Add overlay
-    overlay.Show
-HighlightUnavailable:
 End Sub
 
 Private Sub frmProgress_Click()

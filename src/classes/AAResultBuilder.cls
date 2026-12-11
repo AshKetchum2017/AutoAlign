@@ -42,6 +42,7 @@ Private mUndoSources() As AADraftMember
 Private mCutSlots() As AADraftCutSlot
 Private mCount As Long, mCutCount As Long
 Private mDraftOriginPrefix As String
+Private mCatalogue As AADraftCatalog
 
 Friend Property Get DesignCount() As Long
     DesignCount = mCount
@@ -60,6 +61,7 @@ Friend Sub CaptureUndoSources(ByRef sourceShapes() As Shape)
 End Sub
 
 Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes() As Shape, _
+                             ByVal sourceDoc As Document, _
                              ByVal draftWidth As Double, ByVal draftHeight As Double, _
                              ByRef draftDoc As Document, ByRef proxies() As Shape)
     Dim outlines() As Curve, pageItem As Page
@@ -73,6 +75,8 @@ Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes(
         AAProgressPulse
         Set outlines(i) = DraftOutline(sourceShapes(i))
     Next i
+    Set mCatalogue = New AADraftCatalog
+    mCatalogue.Capture sourceDoc, objects, sourceShapes
     Set draftDoc = Application.CreateDocument
     AAProgressLockDocument draftDoc
     draftDoc.Unit = cdrMillimeter
@@ -113,6 +117,10 @@ Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes(
     AAProgressStep count, count
 End Sub
 
+Friend Sub PlaceDraftCatalogue(ByVal draftDoc As Document, ByVal settings As AASettings)
+    mCatalogue.Place draftDoc, settings
+End Sub
+
 Private Function DraftOutline(ByVal source As Shape) As Curve
     Dim display As Curve
     ' Bitmap dan group tanpa DisplayCurve ditampilkan sebagai bounds.
@@ -123,16 +131,23 @@ Private Function DraftOutline(ByVal source As Shape) As Curve
 End Function
 
 Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected As Shape, _
-                                       ByRef highlights As Collection) As String
-    Dim onPage As Shape, design As Shape
-    Dim selectedID As Long, origin As String, ownerIndex As Long
+                                       ByRef targets As ShapeRange) As String
+    Dim onPage As Shape, design As Shape, selectedThumbnails As Object
+    Dim selectedID As Long, origin As String, ownerIndex As Long, entryIndex As Long
     Dim i As Long, matches As Long, unresolved As Long, isCopy As Boolean
     Dim header As String, detail As String, row As String
-    Set highlights = New Collection
+    Set targets = New ShapeRange
     selectedID = selected.StaticID
     Set onPage = draftPage.FindShape(StaticID:=selectedID, Recursive:=False)
     If onPage Is Nothing Then Err.Raise vbObjectError + 5247, _
-        "AAResultBuilder", "Pilih satu Cut Line atau Design standalone pada halaman draft."
+        "AAResultBuilder", "Pilih satu thumbnail, Cut Line, atau Design standalone pada halaman draft."
+    entryIndex = CatalogueEntryForID(selectedID)
+    If entryIndex >= 0 Then
+        CollectSourceTargets draftPage, entryIndex, targets
+        If targets.Count = 0 Then DescribeDraftSelection = "Design ini belum memiliki pasangan atau hasil yang dapat dipilih di draft."
+        Exit Function
+    End If
+    Set selectedThumbnails = CreateObject("Scripting.Dictionary")
     origin = DraftOrigin(onPage)
     For i = 1 To mCount
         If mCuts(i).Present Then
@@ -142,6 +157,7 @@ Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected A
             End If
         ElseIf mCutSlots(i).SourceIndex < 0 Then
             If selectedID = mDesigns(i).StaticID Or origin = mDraftOriginPrefix & CStr(mDesigns(i).StaticID) Then
+                AddCatalogueTarget draftPage, mDesigns(i).EntryIndex, targets, selectedThumbnails
                 DescribeDraftSelection = "Design standalone /" & CStr(selectedID) & _
                     " berasal dari Design /" & CStr(mUndoSources(mDesigns(i).EntryIndex).StaticID) & _
                     " di area " & CStr(mDesigns(i).AreaIndex + 1) & "."
@@ -150,7 +166,7 @@ Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected A
         End If
     Next i
     If ownerIndex = 0 Then Err.Raise vbObjectError + 5247, _
-        "AAResultBuilder", "Pilih satu Cut Line atau Design standalone yang dikenali di draft."
+        "AAResultBuilder", "Pilih satu thumbnail, Cut Line, atau Design standalone yang dikenali di draft."
 
     isCopy = (selectedID <> mCuts(ownerIndex).StaticID)
     header = "Cut draft /" & CStr(selectedID) & " dari sumber Cut /" & _
@@ -159,13 +175,13 @@ Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected A
     For i = 1 To mCount
         If mCutSlots(i).PhysicalOwner = ownerIndex Then
             matches = matches + 1
+            AddCatalogueTarget draftPage, mDesigns(i).EntryIndex, targets, selectedThumbnails
             row = "Area " & CStr(mDesigns(i).AreaIndex + 1) & _
                 " - Design sumber /" & CStr(mUndoSources(mDesigns(i).EntryIndex).StaticID)
             Set design = draftPage.FindShape(StaticID:=mDesigns(i).StaticID, Recursive:=False)
             If design Is Nothing Then
                 row = row & " (referensi hilang)"
             ElseIf Not isCopy Then
-                highlights.Add design
                 row = row & ", draft /" & CStr(mDesigns(i).StaticID)
             End If
             If matches <= AA_DRAFT_INSPECT_DETAIL_LIMIT Then detail = detail & vbCrLf & row
@@ -191,6 +207,57 @@ Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected A
         CStr(unresolved) & " relasi lain dari sumber Cut ini belum terpetakan."
     DescribeDraftSelection = header & vbCrLf & detail
 End Function
+
+Private Function CatalogueEntryForID(ByVal id As Long) As Long
+    CatalogueEntryForID = -1
+    If Not mCatalogue Is Nothing Then CatalogueEntryForID = mCatalogue.EntryForThumbnail(id)
+End Function
+
+Private Sub AddCatalogueTarget(ByVal draftPage As Page, ByVal entryIndex As Long, _
+                                ByVal targets As ShapeRange, ByVal selectedEntries As Object)
+    Dim thumbnail As Shape
+    If mCatalogue Is Nothing Then Exit Sub
+    If selectedEntries.Exists(entryIndex) Then Exit Sub
+    selectedEntries.Add entryIndex, True
+    Set thumbnail = mCatalogue.ThumbnailForEntry(draftPage, entryIndex)
+    If Not thumbnail Is Nothing Then
+        If thumbnail.Selectable Then targets.Add thumbnail
+    End If
+End Sub
+
+Private Sub CollectSourceTargets(ByVal draftPage As Page, ByVal entryIndex As Long, ByVal targets As ShapeRange)
+    Dim origins As Object, placed As Shape, original As Shape
+    Dim i As Long, ownerIndex As Long, id As Long, key As String
+    Set origins = CreateObject("Scripting.Dictionary")
+    For i = 1 To mCount
+        If mDesigns(i).EntryIndex = entryIndex Then
+            id = 0
+            If mCutSlots(i).SourceIndex < 0 Then
+                id = mDesigns(i).StaticID
+            Else
+                ownerIndex = mCutSlots(i).PhysicalOwner
+                If ownerIndex > 0 Then id = mCuts(ownerIndex).StaticID
+            End If
+            If id <> 0 Then origins(mDraftOriginPrefix & CStr(id)) = id
+        End If
+    Next i
+    If origins.Count = 0 Then Exit Sub
+    For Each placed In draftPage.Shapes
+        id = placed.StaticID
+        If CatalogueEntryForID(id) < 0 And placed.Selectable Then
+            key = mDraftOriginPrefix & CStr(id)
+            If origins.Exists(key) Then
+                targets.Add placed
+            Else
+                key = DraftOrigin(placed)
+                If origins.Exists(key) Then
+                    Set original = draftPage.FindShape(StaticID:=CLng(origins(key)), Recursive:=False)
+                    If Not original Is Nothing Then targets.Add placed
+                End If
+            End If
+        End If
+    Next placed
+End Sub
 
 Friend Sub ResolveProductionSources(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                                     ByRef sources() As Shape)
@@ -419,7 +486,7 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
     ReDim cuts(1 To mCount)
     For Each placed In targetPage.Shapes
         AAProgressPulse
-        byID.Add CLng(placed.StaticID), placed
+        If CatalogueEntryForID(CLng(placed.StaticID)) < 0 Then byID.Add CLng(placed.StaticID), placed
     Next placed
 
     ' Tahan edit Cut dari sumber yang masih memiliki relasi tanpa pemilik fisik.
@@ -515,7 +582,7 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
     Next i
     For Each placed In targetPage.Shapes
         AAProgressPulse
-        If Not originalIDs.Exists(CLng(placed.StaticID)) Then
+        If byID.Exists(CLng(placed.StaticID)) And Not originalIDs.Exists(CLng(placed.StaticID)) Then
             origin = DraftOrigin(placed)
             If Not origins.Exists(origin) Then Err.Raise vbObjectError + 5248, _
                 "AAResultBuilder", "Objek tambahan /" & CStr(placed.StaticID) & _

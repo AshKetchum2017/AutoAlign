@@ -33,7 +33,7 @@ Finalize menerapkan pergeseran dan rotasi Design standalone serta Cut fisik deng
 
 Deteksi perubahan kontur dan pemeriksaan clearance untuk draft yang diedit mengikuti tahap validasi.
 
-**Lihat Pasangan** membaca satu Cut yang dipilih di kanvas draft dan menampilkan Design pengikutnya dari relasi ke Cut fisik. Design berpasangan berada di layer referensi terkunci dan disorot sementara saat ringkasan tampil. Kontur yang dapat diedit di draft adalah Cut Line dan Design standalone. [Peta Process ke Finalize](code-flows/process-finalize.md)
+**Lihat Pasangan** memakai seleksi native dua arah antara katalog Design di kiri area susun dan Cut fisik atau Design standalone di draft. Design berpasangan berada di layer referensi terkunci. Thumbnail katalog punya identitas tersendiri agar dapat dipilih tanpa ikut dihitung saat Finalize. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
 ### Undo/Redo dengan lembar kerja draft terpisah
 

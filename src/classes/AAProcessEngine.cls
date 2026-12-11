@@ -292,19 +292,24 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     perfStage = "Build draft"
     perfStarted = AADebugPerfBegin()
     placementStarted = Timer
-    builder.BuildDraftSources objects, sourceShapes, mProductionPage.WidthMM, _
+    builder.BuildDraftSources objects, sourceShapes, doc, mProductionPage.WidthMM, _
         mProductionPage.HeightMM, draftDoc, draftSources
     RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
     unitsSaved = False
     ActivateLayoutDocument draftDoc, "draft"
     Set draftPage = draftDoc.ActivePage
     CapturePagePose draftPage, draftDoc.Unit, mDraftPage
+    builder.PlaceDraftCatalogue draftDoc, settings
     Set resultSelection = builder.PlaceDraft(plan, draftSources, entryCount, settings, _
         mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, productionDraft, draftDoc)
     placementMS = AAExperimentElapsedMS(placementStarted)
     operation = "memilih objek draft"
     EnsureLayoutPickTool
-    If resultSelection.Count > 0 Then resultSelection.CreateSelection
+    If resultSelection.Count > 0 Then
+        resultSelection.CreateSelection
+    Else
+        draftDoc.ClearSelection
+    End If
     AADebugStageEnd perfStage, perfStarted
     AADebugMemory "After build draft"
     perfStage = vbNullString
@@ -434,9 +439,9 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Set draftPage = draftDoc.ActivePage
     If Not PagePoseMatches(draftPage, draftDoc.Unit, mDraftPage) Then Err.Raise _
         vbObjectError + 5396, "AAProcessEngine", "Pulihkan ukuran dan posisi halaman draft."
-    If draftDoc.Pages.Count <> 1 Or draftPage.Shapes.Count < designCount + cutCount Then _
+    If draftDoc.Pages.Count <> 1 Then _
         Err.Raise vbObjectError + 5398, "AAProcessEngine", _
-        "Jumlah halaman atau objek asal pada draft berubah. Pulihkan susunan sebelum Finalize."
+        "Jumlah halaman draft berubah. Pulihkan halaman sebelum Finalize."
     mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies, draftDoc
     Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
 
@@ -545,8 +550,8 @@ FinalizeFailed:
         designCount, cutCount, started, groupingMS, 0, errorNumber
 End Sub
 
-Friend Function DescribeDraftSelection(ByRef highlights As Collection) As String
-    Dim selected As ShapeRange
+Friend Function SelectDraftLinks() As String
+    Dim selected As ShapeRange, targets As ShapeRange
     If Not LayoutDocumentIsOpen(mDraftDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen draft sudah ditutup."
     If Not ActiveDocument Is mDraftDocument Then Err.Raise vbObjectError + 5394, _
@@ -555,8 +560,11 @@ Friend Function DescribeDraftSelection(ByRef highlights As Collection) As String
         "AAProcessEngine", "Aktifkan halaman draft untuk melihat pasangan."
     Set selected = mDraftDocument.SelectionRange
     If selected.Count <> 1 Then Err.Raise vbObjectError + 5247, _
-        "AAProcessEngine", "Pilih satu Cut Line atau Design standalone di kanvas draft."
-    DescribeDraftSelection = mDraft.DescribeDraftSelection(mDraftDocument.ActivePage, selected(1), highlights)
+        "AAProcessEngine", "Pilih satu thumbnail, Cut Line, atau Design standalone di kanvas draft."
+    SelectDraftLinks = mDraft.DescribeDraftSelection(mDraftDocument.ActivePage, selected(1), targets)
+    If targets.Count = 0 Then Exit Function
+    targets.CreateSelection
+    Application.ActiveWindow.ActiveView.ToFitSelection
 End Function
 
 Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean

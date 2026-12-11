@@ -395,3 +395,8 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 + Finalize menerapkan rotasi Design standalone dan meneruskan transformasi Cut Line satu-per-satu ke Design pasangannya.
 + Salinan Design standalone dan pasangan satu-per-satu dapat diputar terpisah dari objek asal saat Finalize.
 + Finalize menerapkan pergeseran dan rotasi Cut Line bersama beserta salinannya ke Design pengikut di kelompok masing-masing.
+
+[Katalog dan inspeksi pasangan di draft]
++ Draft memakai tampilan Normal dan menampilkan katalog Design di kiri area susun, maksimal lima thumbnail per baris dengan rata kanan.
++ Lihat Pasangan menyeleksi Cut Line terkait dari thumbnail dan menyeleksi thumbnail Design terkait dari Cut Line. Design standalone juga mendukung seleksi dua arah.
+~ Layer Design berpasangan dikunci di draft. Cut Line dan Design standalone dapat diedit.

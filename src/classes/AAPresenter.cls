@@ -140,9 +140,9 @@ Public Sub SelectObjectPair(ByVal index As Long)
     selected.CreateSelection
 End Sub
 
-Friend Function DescribeDraftSelection(ByRef highlights As Collection) As String
+Friend Function SelectDraftLinks() As String
     If Not HasPendingDraft Then Exit Function
-    DescribeDraftSelection = mDraftEngine.DescribeDraftSelection(highlights)
+    SelectDraftLinks = mDraftEngine.SelectDraftLinks()
 End Function
 
 Private Function FindPairShape(ByVal shapes As Shapes, ByVal id As Long) As Shape

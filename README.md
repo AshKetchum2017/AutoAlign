@@ -329,7 +329,12 @@ Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk sali
 
 ### Lihat pasangan di draft
 
-Pilih satu Cut Line di kanvas lalu klik **Lihat Pasangan**. Ringkasan menampilkan ID sumber, ID kontur draft, dan area Design yang mengikuti Cut tersebut. Design referensi disorot selama ringkasan terbuka. Jika yang dipilih adalah Cut hasil duplikat, ringkasan menunjukkan Design yang akan dibuat saat Finalize. Untuk Design standalone, tombol menampilkan identitas sumber dan areanya.
+Draft terbuka dalam mode **Normal**. Katalog di kiri area susun menampilkan satu thumbnail untuk setiap Design terdaftar sesuai urutan daftar Objects. Setiap baris memuat maksimal lima thumbnail dan rata kanan. Jika pratinjau artwork gagal dibuat, petak menampilkan ID sumber.
+
+- Pilih satu **thumbnail Design** lalu klik **Lihat Pasangan** untuk menyeleksi Cut Line fisik yang terkait, termasuk duplikat yang dikenali. Untuk Design standalone, tombol menyeleksi instance Design di draft.
+- Pilih satu **Cut Line** atau **Design standalone** di susunan lalu klik tombol yang sama untuk menyeleksi thumbnail sumber yang terkait. Cut bersama dapat memilih beberapa thumbnail sekaligus. Ringkasan Cut duplikat menunjukkan Design yang akan dibuat saat Finalize.
+
+AutoAlign memusatkan tampilan pada hasil seleksi. Thumbnail berada di layer katalog noncetak dan dikecualikan dari penghitungan serta penerapan hasil Finalize.
 
 ### Kembali ke pengaturan sebelum Finalize
 
@@ -530,6 +535,7 @@ Tambahkan dua Class Module headerless **AAJobPreset** dan **AAJobPresetStore** d
 | `src/classes/AAPresenter.cls`, `AAObjectStore.cls`, `AASettings.cls` | Penghubung form, daftar objek, dan validasi pengaturan. |
 | `src/classes/AADefaultPreferences.cls`, `src/forms/DefaultSettings.vba` | Preferensi Area/Gap per model, draft editor dan penyimpanan registry. |
 | `src/classes/AAProcessEngine.cls`, `AAResultBuilder.cls` | Menjalankan proses, menangani pasangan/kelompok, dan membangun hasil. |
+| `src/classes/AADraftCatalog.cls` | Membuat thumbnail sumber, menempatkan katalog, dan mencatat identitas thumbnail untuk navigasi pasangan. Import sebagai Class Module bernama `AADraftCatalog`. |
 | `src/classes/AAProductionReport.cls`, `src/forms/ProductionSummary.vba` | Catatan hasil Process, hitungan Design/Cut Line fisik, dan salinan teks ringkasan. |
 | `src/classes/AAJobPreset.cls`, `AAJobPresetStore.cls`, `src/forms/JobPresets.vba` | Snapshot pengaturan pekerjaan, penyimpanan bernama di registry dan dialog pengelolaan preset. |
 | `src/classes/AAInspectionEngine.cls`, `AAInspectionReport.cls`, `AAInspectionIssue.cls`, `src/forms/InspectionResults.vba` | Pemeriksaan susunan terdaftar, laporan temuan, dan pemilihan objek terkait. |
