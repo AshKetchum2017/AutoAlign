@@ -24,7 +24,7 @@ AutoAlign menyediakan mode **Minimum** dan **Medium**, model area **KissA**, **D
 2. Daftarkan objek melalui `cmdSetDesign` dan, jika digunakan, `cmdSetCutLine`. Untuk mendaftarkan sekaligus memasangkan, seleksi Design satu per satu, pilih Cut Line terakhir, lalu tekan `cmdPair`.
 3. Pilih Design pada daftar, lalu tentukan **Pasangan Cut Line**, **Quantity**, dan **Rotasi Design** sesuai kebutuhan.
 4. Pilih **KissA**, **DieA**, atau **Custom**, kemudian **Minimum** atau **Medium**. Atur Area dan Gap H/V.
-5. Klik **Process** untuk membuka dokumen **Auto Align Draft**. Jika perlu, geser kontur di dokumen tersebut sesuai aturan [Geser draft sebelum Finalize](#geser-draft-sebelum-finalize). Klik **Finalize** dari dokumen draft untuk menerapkan hasil ke dokumen produksi.
+5. Klik **Process** untuk membuka dokumen **Auto Align Draft**. Jika perlu, edit kontur sesuai aturan [Edit draft sebelum Finalize](#edit-draft-sebelum-finalize). Klik **Finalize** dari dokumen draft untuk menerapkan hasil ke dokumen produksi.
 6. Untuk pemeriksaan hasil, daftarkan container hasil dan jalankan **Periksa Susunan**. Untuk mencoba Process lain dengan sumber yang sama, gunakan satu Undo **Auto Align Finalize** pada dokumen produksi.
 
 Nilai awal form adalah **KissA** dan **Minimum**. **Maximum** (`optMaximum`) dinonaktifkan. Optimize masih dalam tahap pengembangan; periksa hasilnya sebelum digunakan untuk produksi.
@@ -313,13 +313,13 @@ Process, Finalize, Optimize, dan Periksa Susunan memakai panel progres serta mek
 
 Draft sementara menampilkan kontur atau kotak batas. Finalize memeriksa identitas dan pose kontur serta objek sumber, lalu memakai artwork asli. Jika Cancel atau error menyisakan perubahan parsial di dokumen produksi, Undo **Auto Align Finalize** sebelum mencoba kembali.
 
-### Geser draft sebelum Finalize
+### Edit draft sebelum Finalize
 
-- **Design standalone** bisa digeser langsung di lembar kerja. Finalize mengelompokkan Design di posisi yang dipilih.
-- **Pasangan satu-per-satu** digeser melalui Cut Line. Biarkan Design di tempatnya sampai Finalize, lalu AutoAlign akan menerapkan pergeseran yang sama ke Design.
-- **Duplikat Design standalone** dengan menyeret Design sambil klik kanan. Finalize menambahkan satu salinan Design di posisi baru.
-- **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu. Pada Cut Line bersama, salinan Design tetap berada di kelompok masing-masing dengan pergeseran yang sama.
-- **Template Cut Line bersama yang asli** tetap memakai posisi hasil Process. Pertahankan ukuran, rotasi, dan layer kontur serta salinannya.
+- **Design standalone** bisa digeser dan diputar langsung di lembar kerja.
+- **Pasangan satu-per-satu** digeser dan diputar melalui Cut Line. Biarkan kontur Design di tempatnya sampai Finalize. AutoAlign menerapkan transformasi Cut Line ke Design, termasuk saat pivot dipindahkan dari pusat objek.
+- **Duplikat Design standalone** dengan menyeret Design sambil klik kanan. Salinan bisa digeser dan diputar secara independen.
+- **Duplikat pasangan** dengan menyeret Cut Line sambil klik kanan. Finalize menambahkan satu Cut Line fisik dan satu salinan untuk setiap Design yang terhubung ke Cut itu. Pada pasangan satu-per-satu, putar salinan Cut Line untuk memutar pasangan barunya. Pada Cut Line bersama, salinan Design tetap berada di kelompok masing-masing dengan pergeseran yang sama.
+- **Template Cut Line bersama yang asli** memakai pose hasil Process. Salinan template bisa digeser dengan mempertahankan rotasi asal. Pertahankan ukuran dan layer seluruh kontur.
 
 Di setiap subgrup yang menerima duplikat, Z-order mengikuti posisi akhir anggota dari baris atas ke bawah, lalu kiri ke kanan. Toleransi pusat Y dalam satu baris adalah **1 mm** terhadap anggota tertinggi pada baris itu.
 

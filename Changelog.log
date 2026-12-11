@@ -390,3 +390,7 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 + Finalize menggandakan artwork untuk salinan Cut Line satu-per-satu dan memasukkan pasangan baru ke grup serta Ringkasan Hasil.
 + Finalize menerima duplikat Design standalone dan Cut Line bersama lintas kelompok. Setiap salinan Cut bersama menambah Design di kelompok masing-masing dan satu Cut fisik.
 ~ Subgrup yang menerima duplikat saat Finalize mengikuti Z-order dari baris atas ke bawah dan kiri ke kanan.
+
+[Rotasi manual di draft]
++ Finalize menerapkan rotasi Design standalone dan meneruskan transformasi Cut Line satu-per-satu ke Design pasangannya.
++ Salinan Design standalone dan pasangan satu-per-satu dapat diputar terpisah dari objek asal saat Finalize.

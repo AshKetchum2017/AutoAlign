@@ -29,15 +29,15 @@ Redo CorelDRAW setelah Undo Process mengembalikan objek pada dokumen. Draft sesi
 
 ### Pergeseran manual di source (fase 3)
 
-Finalize mempertahankan posisi hasil edit Design standalone. Pergeseran Cut fisik dengan satu relasi diterapkan pada Design pasangan sebelum grouping. Keduanya berada dalam satu CommandGroup Finalize. Design berpasangan tetap di pose awal hingga sinkronisasi. Template Cut bersama dan Cut yang sumbernya masih punya relasi unresolved tetap di posisi Process. [Peta Process ke Finalize](code-flows/process-finalize.md)
+Finalize menerapkan pergeseran dan rotasi Design standalone. Pergeseran dan rotasi Cut fisik dengan satu relasi diterapkan juga pada Design pasangan, termasuk transformasi dengan pivot di luar pusat objek. Keduanya berada dalam satu CommandGroup Finalize. Design berpasangan tetap di pose awal hingga sinkronisasi. Template Cut bersama dan Cut yang sumbernya masih punya relasi unresolved tetap di pose Process. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
-Rotasi, edit template Cut bersama, deteksi perubahan kontur, dan pemeriksaan clearance untuk draft yang diedit tetap mengikuti fase lanjutan.
+Edit template Cut bersama, deteksi perubahan kontur, dan pemeriksaan clearance untuk draft yang diedit tetap mengikuti perluasan berikutnya.
 
 ### Undo/Redo dengan lembar kerja draft terpisah
 
 Process membuka draft sementara berisi kontur atau kotak batas. Operator menggeser kontur di draft, lalu Finalize mengecek sumber dan menerapkan susunan ke artwork asli di dokumen produksi dalam satu CommandGroup. Undo Process melepas draft yang sedang diedit. Penampilan artwork lengkap tetap menjadi pilihan untuk pendalaman workflow draft.
 
-Finalize menerima salinan Design standalone dan salinan Cut Line dengan relasi yang terpetakan. Untuk setiap salinan Cut bersama, satu Cut fisik baru memiliki relasi ke salinan semua Design yang mengikuti slot asal. Setiap Design mempertahankan area asal dan memakai delta salinan Cut. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize. Rotasi, pergeseran template Cut bersama yang asli, dan rekonsiliasi edit geometri mengikuti fase lanjutan.
+Finalize menerima salinan Design standalone dan salinan Cut Line dengan relasi yang terpetakan. Salinan Design standalone dan Cut satu-per-satu bisa diputar. Finalize menghitung transformasi salinan dari pose awal hasil Process, terpisah dari edit pada objek asal. Untuk setiap salinan Cut bersama, satu Cut fisik baru memiliki relasi ke salinan semua Design yang mengikuti slot asal. Setiap Design mempertahankan area asal dan memakai delta salinan Cut dengan rotasi tetap. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize.
 
 ## Siklus draft untuk fase lanjutan
 

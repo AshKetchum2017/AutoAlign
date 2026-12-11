@@ -437,8 +437,8 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     If draftDoc.Pages.Count <> 1 Or draftPage.Shapes.Count < designCount + cutCount Then _
         Err.Raise vbObjectError + 5398, "AAProcessEngine", _
         "Jumlah halaman atau objek asal pada draft berubah. Pulihkan susunan sebelum Finalize."
-    mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies
-    Set finalPlan = FinalizePlanWithCopies(draftCopies)
+    mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies, draftDoc
+    Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
 
     If Not LayoutDocumentIsOpen(mProductionDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen produksi sudah ditutup. Buka draft untuk meninjau susunan atau klik Undo Process."
@@ -471,8 +471,8 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Set resultSelection = resultBuilder.PlaceDraft(finalPlan, sources, UBound(sources) + 1, _
         mDraftSettings, mProductionPage.CenterXMM, mProductionPage.CenterYMM, _
         mDraftCutOwnerIndex, Nothing, Nothing)
-    resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing
-    resultBuilder.ApplyDraftTranslations designs, cuts, draftMoves
+    resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing, Nothing
+    resultBuilder.ApplyDraftTransforms designs, cuts, draftMoves, mProductionPage.CenterXMM, mProductionPage.CenterYMM
     groupingStarted = Timer
     Set resultSelection = resultBuilder.GroupDraft(designs, cuts, designCount, mutationStarted)
     groupingMS = AAExperimentElapsedMS(groupingStarted)
@@ -616,10 +616,12 @@ Private Sub CloseOwnedDraft(ByVal draftDoc As Document)
     draftDoc.Close
 End Sub
 
-Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALayoutPlan
+Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection, _
+                                        ByVal draftMoves As Collection) As AALayoutPlan
     Dim result As AALayoutPlan, basePlacements As Collection, members As Collection
     Dim placement As AAPlacement, source As AAPlacement, owner As AAPlacement
     Dim copyInfo As Variant, memberIndex As Variant
+    Dim copyIndex As Long, dxMM As Double, dyMM As Double, angle As Double
     If draftCopies.Count = 0 Then
         Set FinalizePlanWithCopies = mDraftPlan
         Exit Function
@@ -634,12 +636,13 @@ Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALa
     Next placement
     For Each copyInfo In draftCopies
         Set members = copyInfo(0)
+        dxMM = CDbl(copyInfo(1)): dyMM = CDbl(copyInfo(2)): angle = CDbl(copyInfo(3))
         Set owner = Nothing
         For Each memberIndex In members
             AAProgressPulse
             Set source = basePlacements(CLng(memberIndex))
             Set placement = source.CopyForPlan()
-            placement.Translate CDbl(copyInfo(1)), CDbl(copyInfo(2))
+            If angle = 0# Then placement.Translate dxMM, dyMM
             If owner Is Nothing Then
                 Set owner = placement
             Else
@@ -647,6 +650,13 @@ Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection) As AALa
                 placement.SetCutTemplateOwner owner
             End If
             result.Add placement
+            If angle <> 0# Then
+                ' Putar salinan setelah penempatan di pose awal miliknya.
+                copyIndex = result.DesignCount
+                draftMoves.Add Array(copyIndex, False, dxMM, dyMM, angle)
+                If placement.CutIndex >= 0 And placement.CreatesCutLine Then _
+                    draftMoves.Add Array(copyIndex, True, dxMM, dyMM, angle)
+            End If
         Next memberIndex
     Next copyInfo
     Set FinalizePlanWithCopies = result

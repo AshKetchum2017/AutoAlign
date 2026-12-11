@@ -2,6 +2,9 @@ Option Explicit
 
 Private Const AA_DRAFT_TOLERANCE_MM As Double = 0.0001
 Private Const AA_DRAFT_ANGLE_TOLERANCE As Double = 0.000001
+Private Const AA_DRAFT_LINEAR_TOLERANCE As Double = 0.000001
+Private Const AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM As Double = 0.0005
+Private Const AA_DRAFT_RADIANS_PER_DEGREE As Double = 0.0174532925199433
 Private Const AA_DRAFT_ORIGIN_FIELD As String = "AADraftOrigin"
 
 Private Type AADraftMember
@@ -16,6 +19,10 @@ Private Type AADraftMember
     WidthMM As Double
     HeightMM As Double
     Angle As Double
+    Matrix11 As Double
+    Matrix12 As Double
+    Matrix21 As Double
+    Matrix22 As Double
 End Type
 
 Private Type AADraftCutSlot
@@ -183,6 +190,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
         CaptureMember mDesigns(i), placement.AreaIndex, placement.DesignIndex, design
         If placement.CutIndex < 0 And Not originField Is Nothing Then
             TagDraftOrigin design, originField
+            CaptureDraftLinear design, mDesigns(i)
         End If
         result.Add design
 
@@ -195,6 +203,7 @@ Friend Function PlaceDraft(ByVal plan As AALayoutPlan, ByRef sourceShapes() As S
             CaptureMember mCuts(i), placement.AreaIndex, placement.CutIndex, cut
             If Not originField Is Nothing Then
                 TagDraftOrigin cut, originField
+                CaptureDraftLinear cut, mCuts(i)
             End If
             result.Add cut
             mCutCount = mCutCount + 1
@@ -221,6 +230,11 @@ Private Sub TagDraftOrigin(ByVal placed As Shape, ByVal originField As DataField
     ' PlaceDraft juga bisa menggandakan proxy yang sudah memiliki field ini.
     Set origin = placed.ObjectData.Add(originField)
     origin.Value = mDraftOriginPrefix & CStr(placed.StaticID)
+End Sub
+
+Private Sub CaptureDraftLinear(ByVal placed As Shape, ByRef member As AADraftMember)
+    Dim unusedX As Double, unusedY As Double
+    placed.GetMatrix member.Matrix11, member.Matrix12, member.Matrix21, member.Matrix22, unusedX, unusedY
 End Sub
 
 Private Sub BindDraftCutSlots(ByVal placements As Collection)
@@ -321,11 +335,12 @@ End Sub
 
 Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                         ByRef designs() As Shape, ByRef cuts() As Shape, _
-                        ByRef draftMoves As Collection, ByVal draftCopies As Collection)
+                        ByRef draftMoves As Collection, ByVal draftCopies As Collection, _
+                        ByVal draftDoc As Document)
     Dim byID As Object, unresolvedSources As Object, placed As Shape
     Dim sharedOwner() As Boolean
     Dim i As Long, ownerIndex As Long, sourceIndex As Long
-    Dim dxMM As Double, dyMM As Double
+    Dim dxMM As Double, dyMM As Double, angle As Double
     Set byID = CreateObject("Scripting.Dictionary")
     Set unresolvedSources = CreateObject("Scripting.Dictionary")
     Set draftMoves = New Collection
@@ -337,7 +352,7 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         byID.Add CLng(placed.StaticID), placed
     Next placed
 
-    ' Hanya slot dengan Cut fisik dan satu relasi yang dapat digeser.
+    ' Hanya slot dengan Cut fisik dan satu relasi yang mengarahkan pose pasangan.
     For i = 1 To mCount
         AAProgressPulse
         sourceIndex = mCutSlots(i).SourceIndex
@@ -357,8 +372,9 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         AAProgressStep i - 1, mCount
         sourceIndex = mCutSlots(i).SourceIndex
         If sourceIndex < 0 Then
-            Set designs(i) = ResolveTranslatedMember(mDesigns(i), byID, unit, dxMM, dyMM)
-            If dxMM <> 0# Or dyMM <> 0# Then draftMoves.Add Array(i, False, dxMM, dyMM)
+            Set designs(i) = ResolveEditedMember(mDesigns(i), byID, unit, draftDoc, dxMM, dyMM, angle)
+            If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
+                draftMoves.Add Array(i, False, dxMM, dyMM, angle)
         Else
             Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
         End If
@@ -366,10 +382,10 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
             If sharedOwner(i) Or unresolvedSources.Exists(sourceIndex) Then
                 Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
             Else
-                Set cuts(i) = ResolveTranslatedMember(mCuts(i), byID, unit, dxMM, dyMM)
-                If dxMM <> 0# Or dyMM <> 0# Then
-                    draftMoves.Add Array(i, False, dxMM, dyMM)
-                    draftMoves.Add Array(i, True, dxMM, dyMM)
+                Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, dxMM, dyMM, angle)
+                If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then
+                    draftMoves.Add Array(i, False, dxMM, dyMM, angle)
+                    draftMoves.Add Array(i, True, dxMM, dyMM, angle)
                 End If
             End If
         End If
@@ -377,17 +393,18 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
     AAProgressStep mCount, mCount
     If Not draftCopies Is Nothing Then
         If byID.Count > mCount + mCutCount Then _
-            ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies
+            ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies, draftDoc
     End If
 End Sub
 
 Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByVal byID As Object, _
-                            ByVal unresolvedSources As Object, ByVal draftCopies As Collection)
+                            ByVal unresolvedSources As Object, ByVal draftCopies As Collection, _
+                            ByVal draftDoc As Document)
     Dim originalIDs As Object, origins As Object, followers As Object, placed As Shape
     Dim copyMember As AADraftMember, origin As String, sourceInfo As Variant, followerIndex As Variant
     Dim members As Collection, linked As Collection
     Dim i As Long, ownerIndex As Long, sourceIndex As Long
-    Dim dxMM As Double, dyMM As Double
+    Dim dxMM As Double, dyMM As Double, angle As Double
     Set originalIDs = CreateObject("Scripting.Dictionary")
     Set origins = CreateObject("Scripting.Dictionary")
     Set followers = CreateObject("Scripting.Dictionary")
@@ -430,17 +447,20 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
                 copyMember = mDesigns(i)
             End If
             copyMember.StaticID = placed.StaticID
-            Call ResolveTranslatedMember(copyMember, byID, unit, dxMM, dyMM)
             Set members = New Collection
             members.Add i
             If followers.Exists(i) Then
+                angle = 0#
+                Call ResolveTranslatedMember(copyMember, byID, unit, dxMM, dyMM)
                 Set linked = followers(i)
                 For Each followerIndex In linked
                     AAProgressPulse
                     members.Add followerIndex
                 Next followerIndex
+            Else
+                Call ResolveEditedMember(copyMember, byID, unit, draftDoc, dxMM, dyMM, angle)
             End If
-            draftCopies.Add Array(members, dxMM, dyMM)
+            draftCopies.Add Array(members, dxMM, dyMM, angle)
         End If
     Next placed
 End Sub
@@ -474,11 +494,81 @@ Private Function ResolveTranslatedMember(ByRef member As AADraftMember, ByVal by
     Set ResolveTranslatedMember = ResolveMember(translated, byID, unit)
 End Function
 
-Friend Sub ApplyDraftTranslations(ByRef designs() As Shape, ByRef cuts() As Shape, _
-                                  ByVal draftMoves As Collection)
+Private Function ResolveEditedMember(ByRef member As AADraftMember, ByVal byID As Object, _
+                                      ByVal unit As cdrUnit, ByVal draftDoc As Document, _
+                                      ByRef dxMM As Double, ByRef dyMM As Double, _
+                                      ByRef angle As Double) As Shape
+    Dim placed As Shape
+    angle = 0#
+    If Not draftDoc Is Nothing Then
+        Set placed = FindDraftMember(member, byID)
+        angle = DraftAngleDelta(placed.RotationAngle, member.Angle)
+        If Abs(angle) > AA_DRAFT_ANGLE_TOLERANCE Then
+            ResolveDraftRotation placed, member, draftDoc, unit, angle, dxMM, dyMM
+            Set ResolveEditedMember = placed
+            Exit Function
+        End If
+        CheckDraftRotationMatrix placed, member, 1#, 0#
+    End If
+    angle = 0#
+    Set ResolveEditedMember = ResolveTranslatedMember(member, byID, unit, dxMM, dyMM)
+End Function
+
+Private Function DraftAngleDelta(ByVal updated As Double, ByVal original As Double) As Double
+    Dim delta As Double
+    delta = updated - original
+    DraftAngleDelta = delta - 360# * Int((delta + 180#) / 360#)
+End Function
+
+Private Sub CheckDraftRotationMatrix(ByVal placed As Shape, ByRef member As AADraftMember, _
+                                     ByVal cosine As Double, ByVal sine As Double)
+    Dim d11 As Double, d12 As Double, d21 As Double, d22 As Double
+    Dim unusedX As Double, unusedY As Double
+    placed.GetMatrix d11, d12, d21, d22, unusedX, unusedY
+    If Abs(d11 - (cosine * member.Matrix11 - sine * member.Matrix21)) > AA_DRAFT_LINEAR_TOLERANCE Or _
+       Abs(d12 - (cosine * member.Matrix12 - sine * member.Matrix22)) > AA_DRAFT_LINEAR_TOLERANCE Or _
+       Abs(d21 - (sine * member.Matrix11 + cosine * member.Matrix21)) > AA_DRAFT_LINEAR_TOLERANCE Or _
+       Abs(d22 - (sine * member.Matrix12 + cosine * member.Matrix22)) > AA_DRAFT_LINEAR_TOLERANCE Then _
+        RaiseDraftPoseChanged member.StaticID
+End Sub
+
+Private Sub ResolveDraftRotation(ByVal placed As Shape, ByRef member As AADraftMember, _
+                                 ByVal draftDoc As Document, ByVal unit As cdrUnit, ByVal angle As Double, _
+                                 ByRef dxMM As Double, ByRef dyMM As Double)
+    Dim inverseRotation As TransformMatrix, outline As Curve
+    Dim draftPage As Page, x As Double, y As Double, width As Double, height As Double
+    Dim cosine As Double, sine As Double, localDX As Double, localDY As Double
+    cosine = Cos(angle * AA_DRAFT_RADIANS_PER_DEGREE)
+    sine = Sin(angle * AA_DRAFT_RADIANS_PER_DEGREE)
+    CheckDraftRotationMatrix placed, member, cosine, sine
+
+    ' Pulihkan orientasi pada salinan bebas agar bbox dapat dibandingkan.
+    Set draftPage = draftDoc.ActivePage
+    Set outline = placed.DisplayCurve.GetCopy
+    outline.BindToDocument draftDoc
+    Set inverseRotation = Application.Math.CreateTranslationTransformMatrix(0#, 0#)
+    inverseRotation.BindToDocument draftDoc
+    inverseRotation.RotateAround -angle, draftPage.CenterX, draftPage.CenterY
+    outline.ApplyTransformMatrix inverseRotation
+    If Not outline.GetBoundingBox(x, y, width, height) Then RaiseDraftPoseChanged member.StaticID
+    If Abs(Application.ConvertUnits(width, unit, cdrMillimeter) - member.WidthMM) > _
+       AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(height, unit, cdrMillimeter) - member.HeightMM) > _
+       AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM Then RaiseDraftPoseChanged member.StaticID
+
+    ' Selisih bbox ini masih berada dalam kerangka yang diputar balik.
+    localDX = Application.ConvertUnits(x, unit, cdrMillimeter) - member.LeftMM
+    localDY = Application.ConvertUnits(y + height, unit, cdrMillimeter) - member.TopMM
+    dxMM = cosine * localDX - sine * localDY
+    dyMM = sine * localDX + cosine * localDY
+End Sub
+
+Friend Sub ApplyDraftTransforms(ByRef designs() As Shape, ByRef cuts() As Shape, _
+                                ByVal draftMoves As Collection, _
+                                ByVal pageCenterXMM As Double, ByVal pageCenterYMM As Double)
     Dim i As Long, movement As Variant, placed As Shape
     If draftMoves.Count = 0 Then Exit Sub
-    AAProgressStage "Menerapkan pergeseran draft", "Design dan Cut Line", 0, draftMoves.Count
+    AAProgressStage "Menerapkan perubahan draft", "Design dan Cut Line", 0, draftMoves.Count
     For i = 1 To draftMoves.Count
         AAProgressStep i - 1, draftMoves.Count
         movement = draftMoves(i)
@@ -488,7 +578,9 @@ Friend Sub ApplyDraftTranslations(ByRef designs() As Shape, ByRef cuts() As Shap
             Set placed = designs(CLng(movement(0)))
         End If
         ' Penerapan memakai mm, terlepas dari unit saat draft diedit.
-        placed.Move CDbl(movement(2)), CDbl(movement(3))
+        If CDbl(movement(4)) <> 0# Then placed.RotateEx CDbl(movement(4)), pageCenterXMM, pageCenterYMM
+        If CDbl(movement(2)) <> 0# Or CDbl(movement(3)) <> 0# Then _
+            placed.Move CDbl(movement(2)), CDbl(movement(3))
     Next i
     AAProgressStep draftMoves.Count, draftMoves.Count
 End Sub
@@ -496,22 +588,33 @@ End Sub
 Private Function ResolveMember(ByRef member As AADraftMember, ByVal byID As Object, _
                                ByVal unit As cdrUnit) As Shape
     Dim placed As Shape
+    Set placed = FindDraftMember(member, byID)
+    If Abs(Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter) - member.LeftMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.TopY, unit, cdrMillimeter) - member.TopMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.SizeWidth, unit, cdrMillimeter) - member.WidthMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(Application.ConvertUnits(placed.SizeHeight, unit, cdrMillimeter) - member.HeightMM) > AA_DRAFT_TOLERANCE_MM Or _
+       Abs(DraftAngleDelta(placed.RotationAngle, member.Angle)) > AA_DRAFT_ANGLE_TOLERANCE Then _
+        RaiseDraftPoseChanged member.StaticID
+    Set ResolveMember = placed
+End Function
+
+Private Function FindDraftMember(ByRef member As AADraftMember, ByVal byID As Object) As Shape
+    Dim placed As Shape
     If Not byID.Exists(member.StaticID) Then Err.Raise vbObjectError + 5243, _
         "AAResultBuilder", "Objek draft /" & CStr(member.StaticID) & _
         " tidak ditemukan di tingkat atas halaman. Periksa Undo atau pulihkan susunan draft."
     Set placed = byID(member.StaticID)
     If Not placed.Layer.Editable Then Err.Raise vbObjectError + 5244, _
         "AAResultBuilder", "Layer objek draft /" & CStr(member.StaticID) & " tidak dapat diedit."
-    If placed.Layer.Index <> member.LayerIndex Or placed.Layer.Name <> member.LayerName Or _
-       Abs(Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter) - member.LeftMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.TopY, unit, cdrMillimeter) - member.TopMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.SizeWidth, unit, cdrMillimeter) - member.WidthMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.SizeHeight, unit, cdrMillimeter) - member.HeightMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(placed.RotationAngle - member.Angle) > AA_DRAFT_ANGLE_TOLERANCE Then Err.Raise _
-        vbObjectError + 5245, "AAResultBuilder", "Objek draft /" & CStr(member.StaticID) & _
-        " berubah. Pulihkan posisi, ukuran, rotasi, dan layer sebelum Finalize."
-    Set ResolveMember = placed
+    If placed.Layer.Index <> member.LayerIndex Or placed.Layer.Name <> member.LayerName Then _
+        RaiseDraftPoseChanged member.StaticID
+    Set FindDraftMember = placed
 End Function
+
+Private Sub RaiseDraftPoseChanged(ByVal staticID As Long)
+    Err.Raise vbObjectError + 5245, "AAResultBuilder", "Objek draft /" & CStr(staticID) & _
+        " berubah. Pulihkan posisi, ukuran, rotasi, dan layer sebelum Finalize."
+End Sub
 
 Friend Function GroupDraft(ByRef designs() As Shape, ByRef cuts() As Shape, _
                            ByVal originalDesignCount As Long, _

@@ -32,6 +32,10 @@ Pada pencarian Custom dengan beberapa zona, `CustomShiftMarksFit` memeriksa lebi
 
 ## Pemeriksaan geometri
 
+### Rotasi dan translasi saat Finalize
+
+Finalize memakai transformasi rigid dua dimensi untuk pose Design standalone dan pasangan langsung. AA membandingkan bagian linear matriks objek awal dan akhir, lalu memutar balik salinan kontur sebelum membandingkan bounding box. Selisih posisi itu memberi translasi setelah rotasi terhadap pusat halaman. Cara ini mempertahankan offset Design terhadap Cut meski pivot operator berbeda dari pusat objek. Pemeriksaan ukuran dalam orientasi awal menangkap perubahan dimensi, dengan toleransi untuk pembulatan native. Edit node yang mempertahankan bounding box berada di luar pemeriksaan ini. [`ResolveDraftRotation` dan `ApplyDraftTransforms`](../src/classes/AAResultBuilder.cls), [`RotateAround`](https://community.coreldraw.com/sdk/api/draw/25/m/transformmatrix.rotatearound), [`RotateEx`](https://community.coreldraw.com/sdk/api/draw/25/m/shape.rotateex?lang=js).
+
 ### Subdivisi Bézier kubik dengan de Casteljau
 
 Algoritma de Casteljau membagi kurva kubik melalui interpolasi berulang atas empat titik kontrol. AA membagi pada parameter `t = 0,5`. `Flatten` memakai jarak terbesar dari kedua titik kontrol interior ke segmen penghubung ujung sebagai batas galat berbasis convex hull. Cabang berhenti saat galat memenuhi ambang flatness atau batas kedalaman tercapai. Batas galat tiap segmen tetap disimpan dan diperhitungkan dalam pemeriksaan gap. [`Flatten` dan `ClearOf`](../src/classes/AAContour.cls), [Farin (2002), bab 3 dan §4.6][farin].
