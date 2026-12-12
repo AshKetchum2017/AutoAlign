@@ -325,7 +325,11 @@ Cut Line dan Design standalone dapat diedit di kanvas draft. Kontur Design berpa
 
 Di setiap subgrup yang menerima duplikat, Z-order mengikuti posisi akhir anggota dari baris atas ke bawah, lalu kiri ke kanan. Toleransi pusat Y dalam satu baris adalah **1 mm** terhadap anggota tertinggi pada baris itu.
 
-Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk salinan dalam satu langkah Undo/Redo. Ringkasan Hasil mencatat jumlah pada saat Finalize. Objek tambahan tanpa sumber yang dikenali atau Cut Line dengan relasi yang belum terpetakan memblokir Finalize. Untuk memeriksa gap, collision, batas area, dan mark setelah edit, gunakan **Periksa Susunan** pada hasil yang sudah difinalisasi. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
+Pertahankan halaman dan kontur asal. Finalize mengelompokkan hasil termasuk salinan dalam satu langkah Undo/Redo. Ringkasan Hasil mencatat jumlah pada saat Finalize. Objek tambahan tanpa sumber yang dikenali atau Cut Line dengan relasi yang belum terpetakan memblokir Finalize. Edit node yang mempertahankan bounding box dan rotasi berada di luar cakupan pemeriksaan pose.
+
+Sebelum menerapkan hasil, **Finalize** memeriksa batas area dan mark atau zona Custom pada pose yang akan diterapkan. Objek yang digeser, diputar, atau diduplikasi juga diperiksa terhadap tetangga di area yang sama untuk collision dan gap. Pada pasangan yang diputar, pemeriksaan batas area dapat memberi peringatan konservatif karena memakai bounding box gabungan.
+
+Jika ada peringatan, pilih **Tidak** untuk kembali ke draft dengan objek pada temuan pertama diseleksi bila bisa dipilih. Setelah mengoreksi posisi, klik **Finalize** lagi untuk memeriksa ulang. Pilih **Ya** untuk menerapkan susunan dengan peringatan tersebut. Untuk pemeriksaan susunan setelah Apply, gunakan **Periksa Susunan**.
 
 ### Lihat pasangan di draft
 
@@ -536,6 +540,7 @@ Tambahkan dua Class Module headerless **AAJobPreset** dan **AAJobPresetStore** d
 | `src/classes/AADefaultPreferences.cls`, `src/forms/DefaultSettings.vba` | Preferensi Area/Gap per model, draft editor dan penyimpanan registry. |
 | `src/classes/AAProcessEngine.cls`, `AAResultBuilder.cls` | Menjalankan proses, menangani pasangan/kelompok, dan membangun hasil. |
 | `src/classes/AADraftCatalog.cls` | Membuat thumbnail sumber, menempatkan katalog, dan mencatat identitas thumbnail untuk navigasi pasangan. Import sebagai Class Module bernama `AADraftCatalog`. |
+| `src/classes/AADraftValidation.cls` | Memeriksa pose rencana Apply dan menyiapkan peringatan Finalize. Import sebagai Class Module bernama `AADraftValidation`. |
 | `src/classes/AAProductionReport.cls`, `src/forms/ProductionSummary.vba` | Catatan hasil Process, hitungan Design/Cut Line fisik, dan salinan teks ringkasan. |
 | `src/classes/AAJobPreset.cls`, `AAJobPresetStore.cls`, `src/forms/JobPresets.vba` | Snapshot pengaturan pekerjaan, penyimpanan bernama di registry dan dialog pengelolaan preset. |
 | `src/classes/AAInspectionEngine.cls`, `AAInspectionReport.cls`, `AAInspectionIssue.cls`, `src/forms/InspectionResults.vba` | Pemeriksaan susunan terdaftar, laporan temuan, dan pemilihan objek terkait. |

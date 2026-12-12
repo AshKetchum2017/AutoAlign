@@ -605,9 +605,37 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
                     members.Add followerIndex
                 Next followerIndex
             End If
-            draftCopies.Add Array(members, dxMM, dyMM, angle)
+            draftCopies.Add Array(members, dxMM, dyMM, angle, copyMember.StaticID)
         End If
     Next placed
+End Sub
+
+Friend Sub DraftValidationIDs(ByRef designs() As Shape, ByRef cuts() As Shape, _
+                              ByVal copies As Collection, ByVal placementCount As Long, _
+                              ByRef ids() As Long)
+    Dim copyInfo As Variant, source As Variant, members As Collection
+    Dim i As Long, owner As Long
+    ReDim ids(1 To placementCount)
+    For i = 1 To mCount
+        AAProgressPulse
+        owner = mCutSlots(i).PhysicalOwner
+        If owner > 0 Then
+            ids(i) = cuts(owner).StaticID
+        ElseIf Not cuts(i) Is Nothing Then
+            ids(i) = cuts(i).StaticID
+        Else
+            ids(i) = designs(i).StaticID
+        End If
+    Next i
+    i = mCount
+    For Each copyInfo In copies
+        Set members = copyInfo(0)
+        For Each source In members
+            AAProgressPulse
+            i = i + 1
+            ids(i) = CLng(copyInfo(4))
+        Next source
+    Next copyInfo
 End Sub
 
 Private Function DraftOrigin(ByVal placed As Shape) As String

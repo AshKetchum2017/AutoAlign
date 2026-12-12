@@ -403,4 +403,5 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 
 ------------------------------------------------------------------------------------------------------------------------------------------------------
 2026-12-12
++ Finalize memperingatkan collision, gap, batas area, serta mark atau zona Custom sebelum menerapkan hasil. Operator dapat kembali ke draft untuk koreksi atau mengonfirmasi penerapan.
 ~ Lihat Pasangan mempertahankan posisi tampilan dan tingkat zoom saat menyeleksi pasangan di draft.

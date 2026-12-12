@@ -413,9 +413,11 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Dim designs() As Shape, cuts() As Shape, sources() As Shape
     Dim draftMoves As Collection, unusedMoves As Collection, resultSelection As ShapeRange
     Dim draftCopies As New Collection, finalPlan As AALayoutPlan, placement As AAPlacement
-    Dim resultBuilder As AAResultBuilder
+    Dim resultBuilder As AAResultBuilder, validation As AADraftValidation
+    Dim draftIDs() As Long, warnings As String
     Dim started As Double, groupingStarted As Double, groupingMS As Long
     Dim mutationStarted As Boolean, attemptStarted As Boolean, unitsSaved As Boolean
+    Dim validatingGeometry As Boolean
     Dim previousUnit As cdrUnit, previousHUnit As cdrUnit, previousVUnit As cdrUnit
     Dim previousApplyToDuplicate As Boolean
     Dim errorNumber As Long, status As String
@@ -444,6 +446,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
         "Jumlah halaman draft berubah. Pulihkan halaman sebelum Finalize."
     mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies, draftDoc
     Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
+    mDraft.DraftValidationIDs designs, cuts, draftCopies, finalPlan.DesignCount, draftIDs
 
     If Not LayoutDocumentIsOpen(mProductionDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen produksi sudah ditutup. Buka draft untuk meninjau susunan atau klik Undo Process."
@@ -460,11 +463,45 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     mDraft.ResolveProductionSources targetPage, doc.Unit, sources
     AAProgressCheckCancelled
 
-    EnsureLayoutPickTool
     previousUnit = doc.Unit
     previousHUnit = doc.Rulers.HUnits
     previousVUnit = doc.Rulers.VUnits
     previousApplyToDuplicate = doc.ApplyToDuplicate
+    validatingGeometry = True
+    If previousUnit <> cdrMillimeter Then
+        unitsSaved = True
+        doc.Unit = cdrMillimeter
+    End If
+    Set validation = New AADraftValidation
+    warnings = validation.Check(finalPlan, draftMoves, mDraft.DesignCount, draftIDs, _
+        mDraftSettings, doc, mProductionPage.CenterXMM, mProductionPage.CenterYMM)
+    If unitsSaved Then
+        RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
+        unitsSaved = False
+    End If
+    AAProgressCheckCancelled
+    If Len(warnings) > 0 Then
+        ' Dialog modal dan kunci jendela mempertahankan snapshot sampai Apply.
+        If MsgBox(warnings & vbCrLf & vbCrLf & _
+            "Lanjutkan Finalize dengan peringatan ini? Pilih Tidak untuk kembali ke draft.", _
+            vbYesNo Or vbExclamation Or vbDefaultButton2, "Auto Align Finalize") <> vbYes Then
+            AADebugWrite "Finalize validation", "warnings declined"
+            ActivateLayoutDocument draftDoc, "draft"
+            validation.SelectFirstWarning draftPage
+            AAProgressBeginCleanup
+            AAExperimentWrite mExperimentID, "finalize", "warnings_declined", mDraftLayoutMode, _
+                mDraftModelMode, designCount, cutCount, started, 0, 0, 0
+            Exit Sub
+        End If
+        AADebugWrite "Finalize validation", "warnings accepted"
+    End If
+    AAProgressCheckCancelled
+    If Not ActiveDocument Is doc Then Err.Raise vbObjectError + 5394, _
+        "AAProcessEngine", "Dokumen produksi berubah saat validasi. Klik Finalize untuk memeriksa ulang."
+    If Not PagePoseMatches(doc.ActivePage, doc.Unit, mProductionPage) Then Err.Raise vbObjectError + 5396, _
+        "AAProcessEngine", "Halaman produksi berubah saat validasi. Pulihkan halaman sebelum Finalize."
+    validatingGeometry = False
+    EnsureLayoutPickTool
     doc.BeginCommandGroup "Auto Align Finalize"
     mFinalizeGroupOpen = True
     attemptStarted = True
@@ -520,7 +557,7 @@ FinalizeFailed:
     On Error Resume Next
     Err.Clear
     If unitsSaved Then
-        doc.ApplyToDuplicate = previousApplyToDuplicate
+        If attemptStarted Then doc.ApplyToDuplicate = previousApplyToDuplicate
         RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
     End If
     If Err.Number <> 0 Then
@@ -532,6 +569,14 @@ FinalizeFailed:
         Err.Clear
         doc.EndCommandGroup
         If Err.Number = 0 Then mFinalizeGroupOpen = False
+    End If
+    If validatingGeometry Then
+        Err.Clear
+        ActivateLayoutDocument draftDoc, "draft"
+        If Err.Number <> 0 Then
+            feedback = feedback & vbCrLf & "Aktifkan kembali dokumen draft secara manual."
+            status = "recovery"
+        End If
     End If
     On Error GoTo 0
     If mFinalizeGroupOpen Then

@@ -1,6 +1,6 @@
 # Rancangan Finishing AutoAlign
 
-**Fase 1 di source · 10 Desember 2026.** Tombol **Finalize** mengambil alih pengelompokan akhir dari **Process**. Tujuannya agar susunan dapat disunting sebelum Design disinkronkan ke pola dan hasil dibentuk menjadi grup produksi. Catatan pengembang di luar repo ditulis sebagai path relatif dari folder docs. Catatan awal ada di `local/TombolBaru.md` dan pertimbangan lanjutan ada di `local/PertimbanganTombolBaru.md`.
+**Status · 12 Desember 2026.** Fase 3 (edit manual) selesai. Fase 4 dimulai dengan validasi geometri sebelum Apply. Tombol **Finalize** mengambil alih pengelompokan akhir dari **Process** agar susunan dapat disunting sebelum Design disinkronkan ke pola dan hasil dibentuk menjadi grup produksi. Catatan pengembang di luar repo ditulis sebagai path relatif dari folder docs. Catatan awal ada di `local/TombolBaru.md` dan pertimbangan lanjutan ada di `local/PertimbanganTombolBaru.md`.
 
 ## Alur dari Process ke Finishing
 
@@ -31,13 +31,15 @@ Redo CorelDRAW setelah Undo Process mengembalikan objek pada dokumen. Draft sesi
 
 Finalize menerapkan pergeseran dan rotasi Design standalone serta Cut fisik dengan relasi yang terpetakan. Setiap Design pengikut menerima transformasi Cut relatif terhadap area masing-masing, termasuk saat pivot berada di luar pusat. Design berpasangan memakai Cut sebagai acuan edit. Cut yang sumbernya masih punya relasi unresolved tetap di pose Process. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
-Deteksi perubahan kontur dan pemeriksaan clearance untuk draft yang diedit mengikuti tahap validasi.
+Pemeriksaan clearance setelah edit memakai pose hasil Apply. Deteksi perubahan node pada kontur draft masih terbuka.
 
 **Lihat Pasangan** memakai seleksi native dua arah antara katalog Design di kiri area susun dan Cut fisik atau Design standalone di draft. Design berpasangan berada di layer referensi terkunci. Thumbnail katalog punya identitas tersendiri agar dapat dipilih tanpa ikut dihitung saat Finalize. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
 ### Undo/Redo dengan lembar kerja draft terpisah
 
 Process membuka draft sementara berisi kontur atau kotak batas. Operator menggeser kontur di draft, lalu Finalize mengecek sumber dan menerapkan susunan ke artwork asli di dokumen produksi dalam satu CommandGroup. Undo Process melepas draft yang sedang diedit. Penampilan artwork lengkap tetap menjadi pilihan untuk pendalaman workflow draft.
+
+Jika Cancel menghentikan Finalize setelah dokumen produksi mulai berubah, gunakan satu Undo di dokumen produksi untuk membatalkan penerapan parsial sebelum mencoba lagi.
 
 Finalize menerima pergeseran dan rotasi salinan Design standalone serta Cut Line dengan relasi yang terpetakan. Transformasi salinan dihitung dari pose awal Process, terpisah dari edit pada objek asal. Setiap salinan Cut bersama menghasilkan satu Cut fisik dan salinan semua Design yang mengikuti slot asal, dengan transformasi setempat pada tiap area. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize.
 
@@ -71,6 +73,8 @@ Pada tahap awal, edit independen yang membuat kaitan Design dengan slot Cut ambi
 
 ## Pemeriksaan dan keputusan pengguna
 
+Bagian awal fase 4 memeriksa batas area, mark atau zona Custom, serta collision dan gap pada slot yang dipengaruhi edit. Operator dapat kembali untuk koreksi manual, lalu menjalankan Finalize ulang, atau mengonfirmasi warning untuk percobaan saat itu. Koreksi otomatis dan pengelolaan snapshot lintas tindakan mengikuti tahap lanjutan fase 4. [Peta Process ke Finalize](code-flows/process-finalize.md#peringatan-geometri-sebelum-apply)
+
 | Kapan | Pemeriksaan yang direncanakan |
 | --- | --- |
 | Saat dragging | Bounding box ringan sebagai opsi. Mode ini dapat dimatikan jika komunikasi dengan CorelDRAW mengganggu respons edit. |
@@ -96,7 +100,7 @@ Untuk warning, pengguna memilih salah satu tindakan berikut.
 | --- | --- | --- |
 | 1 · Pemisahan Process–Finishing | Pisahkan penempatan dan grouping pada builder. | Finalize langsung setelah Process menghasilkan susunan, hierarki, layer, Z-order, dan alokasi Cut yang setara dengan hasil saat ini. |
 | 2 · Pelacakan draft dan relasi | Tetapkan identitas, pose, dan metadata untuk rekonstruksi grup. | Standalone, Design/Cut satu-per-satu, dan template Cut bersama antar area atau container dapat dikenali dan dipetakan ulang. |
-| 3 · Edit manual | Baca perubahan aktual dan sinkronkan pose akhir. | Uji translasi dan rotasi dengan pivot berbeda, pembatalan, kegagalan parsial, serta Undo/Redo terpisah untuk Process dan Finishing. Usulan awalnya satu langkah Undo untuk Apply Finishing. |
+| 3 · Edit manual | Baca perubahan aktual dan sinkronkan pose akhir. | Pertahankan pose relatif saat translasi dan rotasi dengan pivot berbeda. Gunakan satu langkah Undo/Redo untuk Apply Finalize dan periksa pemulihan jika penerapan hanya selesai sebagian. Undo Process tetap tersedia selama draft aktif. |
 | 4 · Validasi dan resolusi | Terapkan tingkat temuan, koreksi lokal, dan override warning. | Uji koreksi dan validasi ulang, snapshot kedaluwarsa saat Apply, blocking error, serta pencegahan Apply ganda. |
 | 5 · Edit ringan | Tambahkan proxy, sinkronisasi tertunda, dan validasi inkremental. | Uji kesetaraan hasil dan waktu sampai output siap produksi pada pasangan dengan banyak Design kompleks. |
 | 6 · Integrasi Refill dan Optimize | Gunakan `Editable Draft` terbaru sebagai input dalam alur Finishing. | Uji pembaruan draft dan relasi setelah Refill atau Optimize. Tetapkan perilaku Periksa Susunan dan pembaruan laporan produksi. |
