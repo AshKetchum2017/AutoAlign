@@ -400,3 +400,7 @@ Catatan: pemeriksaan contour 2 mm sebelum perbaikan aman. Celah bawah masih bert
 + Draft memakai tampilan Normal dan menampilkan katalog Design di kiri area susun, maksimal lima thumbnail per baris dengan rata kanan.
 + Lihat Pasangan menyeleksi Cut Line terkait dari thumbnail dan menyeleksi thumbnail Design terkait dari Cut Line. Design standalone juga mendukung seleksi dua arah.
 ~ Layer Design berpasangan dikunci di draft. Cut Line dan Design standalone dapat diedit.
+
+------------------------------------------------------------------------------------------------------------------------------------------------------
+2026-12-12
+~ Lihat Pasangan mempertahankan posisi tampilan dan tingkat zoom saat menyeleksi pasangan di draft.

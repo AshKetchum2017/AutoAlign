@@ -564,7 +564,6 @@ Friend Function SelectDraftLinks() As String
     SelectDraftLinks = mDraft.DescribeDraftSelection(mDraftDocument.ActivePage, selected(1), targets)
     If targets.Count = 0 Then Exit Function
     targets.CreateSelection
-    Application.ActiveWindow.ActiveView.ToFitSelection
 End Function
 
 Friend Function TryReturnToSettings(ByRef feedback As String) As Boolean

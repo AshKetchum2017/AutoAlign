@@ -334,7 +334,7 @@ Draft terbuka dalam mode **Normal**. Katalog di kiri area susun menampilkan satu
 - Pilih satu **thumbnail Design** lalu klik **Lihat Pasangan** untuk menyeleksi Cut Line fisik yang terkait, termasuk duplikat yang dikenali. Untuk Design standalone, tombol menyeleksi instance Design di draft.
 - Pilih satu **Cut Line** atau **Design standalone** di susunan lalu klik tombol yang sama untuk menyeleksi thumbnail sumber yang terkait. Cut bersama dapat memilih beberapa thumbnail sekaligus. Ringkasan Cut duplikat menunjukkan Design yang akan dibuat saat Finalize.
 
-AutoAlign memusatkan tampilan pada hasil seleksi. Thumbnail berada di layer katalog noncetak dan dikecualikan dari penghitungan serta penerapan hasil Finalize.
+**Lihat Pasangan** mempertahankan posisi tampilan dan tingkat zoom. Thumbnail berada di layer katalog noncetak dan dikecualikan dari penghitungan serta penerapan hasil Finalize.
 
 ### Kembali ke pengaturan sebelum Finalize
 
