@@ -445,8 +445,6 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
         Err.Raise vbObjectError + 5398, "AAProcessEngine", _
         "Jumlah halaman draft berubah. Pulihkan halaman sebelum Finalize."
     mDraft.ResolveDraft draftPage, draftDoc.Unit, designs, cuts, draftMoves, draftCopies, draftDoc
-    Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
-    mDraft.DraftValidationIDs designs, cuts, draftCopies, finalPlan.DesignCount, draftIDs
 
     If Not LayoutDocumentIsOpen(mProductionDocument) Then Err.Raise vbObjectError + 5394, _
         "AAProcessEngine", "Dokumen produksi sudah ditutup. Buka draft untuk meninjau susunan atau klik Undo Process."
@@ -472,6 +470,9 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
         unitsSaved = True
         doc.Unit = cdrMillimeter
     End If
+    ' Translate memakai matriks terikat ke dokumen aktif. Delta draft sudah mm.
+    Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
+    mDraft.DraftValidationIDs designs, cuts, draftCopies, finalPlan.DesignCount, draftIDs
     Set validation = New AADraftValidation
     warnings = validation.Check(finalPlan, draftMoves, mDraft.DesignCount, draftIDs, _
         mDraftSettings, doc, mProductionPage.CenterXMM, mProductionPage.CenterYMM)
