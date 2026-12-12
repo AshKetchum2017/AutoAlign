@@ -43,6 +43,7 @@ Private mCutSlots() As AADraftCutSlot
 Private mCount As Long, mCutCount As Long
 Private mDraftOriginPrefix As String
 Private mCatalogue As AADraftCatalog
+Private mOutlines() As AADraftOutline
 
 Friend Property Get DesignCount() As Long
     DesignCount = mCount
@@ -87,6 +88,7 @@ Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes(
     Set designLayer = pageItem.CreateLayer("AA Draft Design")
     Set referenceLayer = pageItem.CreateLayer(AA_DRAFT_REFERENCE_LAYER)
     Set cutLayer = pageItem.CreateLayer("AA Draft Cut Line")
+    ReDim mOutlines(0 To count - 1)
     AAProgressStage "Menyiapkan lembar kerja draft"
     For i = 0 To count - 1
         AAProgressStep i, count
@@ -112,6 +114,8 @@ Friend Sub BuildDraftSources(ByVal objects As AAObjectStore, ByRef sourceShapes(
         Else
             proxy.Outline.Color.RGBAssign 40, 86, 153
         End If
+        Set mOutlines(i) = New AADraftOutline
+        mOutlines(i).Capture proxy
         Set proxies(i) = proxy
     Next i
     AAProgressStep count, count
@@ -515,6 +519,7 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                 If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
                     cutTransforms.Add i, Array(dxMM, dyMM, angle, mCuts(i).AreaIndex)
             End If
+            If Not draftDoc Is Nothing Then RequireDraftOutline cuts(i), mCuts(i).EntryIndex, unit
         End If
     Next i
 
@@ -537,6 +542,7 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                         transform(3), mCuts(i).AreaIndex)
             End If
         End If
+        If Not draftDoc Is Nothing Then RequireDraftOutline designs(i), mDesigns(i).EntryIndex, unit
     Next i
     AAProgressStep mCount, mCount
     If Not draftCopies Is Nothing Then
@@ -596,6 +602,7 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
             End If
             copyMember.StaticID = placed.StaticID
             Call ResolveEditedMember(copyMember, byID, unit, draftDoc, dxMM, dyMM, angle)
+            RequireDraftOutline placed, copyMember.EntryIndex, unit
             Set members = New Collection
             members.Add i
             If followers.Exists(i) Then
@@ -608,6 +615,13 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
             draftCopies.Add Array(members, dxMM, dyMM, angle, copyMember.StaticID)
         End If
     Next placed
+End Sub
+
+Private Sub RequireDraftOutline(ByVal placed As Shape, ByVal entryIndex As Long, ByVal unit As cdrUnit)
+    If mOutlines(entryIndex).Matches(placed, unit) Then Exit Sub
+    Err.Raise vbObjectError + 5255, "AAResultBuilder", _
+        "Bentuk kontur draft /" & CStr(placed.StaticID) & _
+        " berubah. Batalkan edit node atau handle di draft, lalu klik Finalize lagi."
 End Sub
 
 Friend Sub DraftValidationIDs(ByRef designs() As Shape, ByRef cuts() As Shape, _

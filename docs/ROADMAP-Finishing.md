@@ -31,7 +31,7 @@ Redo CorelDRAW setelah Undo Process mengembalikan objek pada dokumen. Draft sesi
 
 Finalize menerapkan pergeseran dan rotasi Design standalone serta Cut fisik dengan relasi yang terpetakan. Setiap Design pengikut menerima transformasi Cut relatif terhadap area masing-masing, termasuk saat pivot berada di luar pusat. Design berpasangan memakai Cut sebagai acuan edit. Cut yang sumbernya masih punya relasi unresolved tetap di pose Process. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
-Pemeriksaan clearance setelah edit memakai pose hasil Apply. Deteksi perubahan node pada kontur draft masih terbuka.
+Pemeriksaan clearance setelah edit memakai pose hasil Apply. Perubahan bentuk pada kontur draft memblokir Finalize sebelum pemeriksaan clearance. Pemeriksaan bentuk pada artwork sumber produksi masih terbuka.
 
 **Lihat Pasangan** memakai seleksi native dua arah antara katalog Design di kiri area susun dan Cut fisik atau Design standalone di draft. Design berpasangan berada di layer referensi terkunci. Thumbnail katalog punya identitas tersendiri agar dapat dipilih tanpa ikut dihitung saat Finalize. [Peta Process ke Finalize](code-flows/process-finalize.md)
 
