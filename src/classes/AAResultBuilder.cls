@@ -1,9 +1,10 @@
 Option Explicit
 
-Private Const AA_DRAFT_TOLERANCE_MM As Double = 0.0001
+Private Const AA_STRICT_POSE_TOLERANCE_MM As Double = 0.0001
+' CorelDRAW dapat membaca bounding box proxy sedikit berbeda setelah Process selesai.
+Private Const AA_DRAFT_POSE_TOLERANCE_MM As Double = 0.0005
 Private Const AA_DRAFT_ANGLE_TOLERANCE As Double = 0.000001
 Private Const AA_DRAFT_LINEAR_TOLERANCE As Double = 0.000001
-Private Const AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM As Double = 0.0005
 Private Const AA_DRAFT_RADIANS_PER_DEGREE As Double = 0.0174532925199433
 Private Const AA_DRAFT_ORIGIN_FIELD As String = "AADraftOrigin"
 Private Const AA_DRAFT_REFERENCE_LAYER As String = "AA Draft Design Reference"
@@ -274,7 +275,7 @@ Friend Sub ResolveProductionSources(ByVal targetPage As Page, ByVal unit As cdrU
     ReDim sources(LBound(mUndoSources) To UBound(mUndoSources))
     For i = LBound(mUndoSources) To UBound(mUndoSources)
         AAProgressPulse
-        Set sources(i) = ResolveMember(mUndoSources(i), byID, unit)
+        Set sources(i) = ResolveMember(mUndoSources(i), byID, unit, AA_STRICT_POSE_TOLERANCE_MM)
     Next i
 End Sub
 
@@ -481,7 +482,9 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
     Dim byID As Object, unresolvedSources As Object, cutTransforms As Object, placed As Shape
     Dim transform As Variant
     Dim i As Long, ownerIndex As Long, sourceIndex As Long
-    Dim dxMM As Double, dyMM As Double, angle As Double
+    Dim dxMM As Double, dyMM As Double, angle As Double, poseToleranceMM As Double
+    poseToleranceMM = AA_STRICT_POSE_TOLERANCE_MM
+    If Not draftDoc Is Nothing Then poseToleranceMM = AA_DRAFT_POSE_TOLERANCE_MM
     Set byID = CreateObject("Scripting.Dictionary")
     Set unresolvedSources = CreateObject("Scripting.Dictionary")
     Set cutTransforms = CreateObject("Scripting.Dictionary")
@@ -513,9 +516,9 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         If mCuts(i).Present Then
             sourceIndex = mCutSlots(i).SourceIndex
             If unresolvedSources.Exists(sourceIndex) Then
-                Set cuts(i) = ResolveMember(mCuts(i), byID, unit)
+                Set cuts(i) = ResolveMember(mCuts(i), byID, unit, poseToleranceMM)
             Else
-                Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, dxMM, dyMM, angle)
+                Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, poseToleranceMM, dxMM, dyMM, angle)
                 If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
                     cutTransforms.Add i, Array(dxMM, dyMM, angle, mCuts(i).AreaIndex)
             End If
@@ -527,11 +530,11 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
         AAProgressStep i - 1, mCount
         sourceIndex = mCutSlots(i).SourceIndex
         If sourceIndex < 0 Then
-            Set designs(i) = ResolveEditedMember(mDesigns(i), byID, unit, draftDoc, dxMM, dyMM, angle)
+            Set designs(i) = ResolveEditedMember(mDesigns(i), byID, unit, draftDoc, poseToleranceMM, dxMM, dyMM, angle)
             If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
                 draftMoves.Add Array(i, False, dxMM, dyMM, angle, mDesigns(i).AreaIndex, mDesigns(i).AreaIndex)
         Else
-            Set designs(i) = ResolveMember(mDesigns(i), byID, unit)
+            Set designs(i) = ResolveMember(mDesigns(i), byID, unit, poseToleranceMM)
             ownerIndex = mCutSlots(i).PhysicalOwner
             If cutTransforms.Exists(ownerIndex) Then
                 transform = cutTransforms(ownerIndex)
@@ -547,13 +550,13 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
     AAProgressStep mCount, mCount
     If Not draftCopies Is Nothing Then
         If byID.Count > mCount + mCutCount Then _
-            ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies, draftDoc
+            ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies, draftDoc, poseToleranceMM
     End If
 End Sub
 
 Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByVal byID As Object, _
                             ByVal unresolvedSources As Object, ByVal draftCopies As Collection, _
-                            ByVal draftDoc As Document)
+                            ByVal draftDoc As Document, ByVal poseToleranceMM As Double)
     Dim originalIDs As Object, origins As Object, followers As Object, placed As Shape
     Dim copyMember As AADraftMember, origin As String, sourceInfo As Variant, followerIndex As Variant
     Dim members As Collection, linked As Collection
@@ -601,7 +604,7 @@ Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByV
                 copyMember = mDesigns(i)
             End If
             copyMember.StaticID = placed.StaticID
-            Call ResolveEditedMember(copyMember, byID, unit, draftDoc, dxMM, dyMM, angle)
+            Call ResolveEditedMember(copyMember, byID, unit, draftDoc, poseToleranceMM, dxMM, dyMM, angle)
             RequireDraftOutline placed, copyMember.EntryIndex, unit
             Set members = New Collection
             members.Add i
@@ -663,8 +666,8 @@ Private Function DraftOrigin(ByVal placed As Shape) As String
 End Function
 
 Private Function ResolveTranslatedMember(ByRef member As AADraftMember, ByVal byID As Object, _
-                                         ByVal unit As cdrUnit, ByRef dxMM As Double, _
-                                         ByRef dyMM As Double) As Shape
+                                         ByVal unit As cdrUnit, ByVal poseToleranceMM As Double, _
+                                         ByRef dxMM As Double, ByRef dyMM As Double) As Shape
     Dim placed As Shape, translated As AADraftMember
     translated = member
     dxMM = 0#: dyMM = 0#
@@ -674,17 +677,17 @@ Private Function ResolveTranslatedMember(ByRef member As AADraftMember, ByVal by
         translated.TopMM = Application.ConvertUnits(placed.TopY, unit, cdrMillimeter)
         dxMM = translated.LeftMM - member.LeftMM
         dyMM = translated.TopMM - member.TopMM
-        If Abs(dxMM) <= AA_DRAFT_TOLERANCE_MM And Abs(dyMM) <= AA_DRAFT_TOLERANCE_MM Then
+        If Abs(dxMM) <= poseToleranceMM And Abs(dyMM) <= poseToleranceMM Then
             dxMM = 0#: dyMM = 0#
         End If
     End If
-    Set ResolveTranslatedMember = ResolveMember(translated, byID, unit)
+    Set ResolveTranslatedMember = ResolveMember(translated, byID, unit, poseToleranceMM)
 End Function
 
 Private Function ResolveEditedMember(ByRef member As AADraftMember, ByVal byID As Object, _
                                       ByVal unit As cdrUnit, ByVal draftDoc As Document, _
-                                      ByRef dxMM As Double, ByRef dyMM As Double, _
-                                      ByRef angle As Double) As Shape
+                                      ByVal poseToleranceMM As Double, ByRef dxMM As Double, _
+                                      ByRef dyMM As Double, ByRef angle As Double) As Shape
     Dim placed As Shape
     angle = 0#
     If Not draftDoc Is Nothing Then
@@ -698,7 +701,7 @@ Private Function ResolveEditedMember(ByRef member As AADraftMember, ByVal byID A
         CheckDraftRotationMatrix placed, member, 1#, 0#
     End If
     angle = 0#
-    Set ResolveEditedMember = ResolveTranslatedMember(member, byID, unit, dxMM, dyMM)
+    Set ResolveEditedMember = ResolveTranslatedMember(member, byID, unit, poseToleranceMM, dxMM, dyMM)
 End Function
 
 Private Function DraftAngleDelta(ByVal updated As Double, ByVal original As Double) As Double
@@ -739,9 +742,9 @@ Private Sub ResolveDraftRotation(ByVal placed As Shape, ByRef member As AADraftM
     outline.ApplyTransformMatrix inverseRotation
     If Not outline.GetBoundingBox(x, y, width, height) Then RaiseDraftPoseChanged member.StaticID
     If Abs(Application.ConvertUnits(width, unit, cdrMillimeter) - member.WidthMM) > _
-       AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM Or _
+       AA_DRAFT_POSE_TOLERANCE_MM Or _
        Abs(Application.ConvertUnits(height, unit, cdrMillimeter) - member.HeightMM) > _
-       AA_DRAFT_ROTATED_BOUNDS_TOLERANCE_MM Then RaiseDraftPoseChanged member.StaticID
+       AA_DRAFT_POSE_TOLERANCE_MM Then RaiseDraftPoseChanged member.StaticID
 
     ' Selisih bbox ini masih berada dalam kerangka yang diputar balik.
     localDX = Application.ConvertUnits(x, unit, cdrMillimeter) - member.LeftMM
@@ -784,13 +787,13 @@ Friend Sub ApplyDraftTransforms(ByRef designs() As Shape, ByRef cuts() As Shape,
 End Sub
 
 Private Function ResolveMember(ByRef member As AADraftMember, ByVal byID As Object, _
-                               ByVal unit As cdrUnit) As Shape
+                               ByVal unit As cdrUnit, ByVal poseToleranceMM As Double) As Shape
     Dim placed As Shape
     Set placed = FindDraftMember(member, byID)
-    If Abs(Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter) - member.LeftMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.TopY, unit, cdrMillimeter) - member.TopMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.SizeWidth, unit, cdrMillimeter) - member.WidthMM) > AA_DRAFT_TOLERANCE_MM Or _
-       Abs(Application.ConvertUnits(placed.SizeHeight, unit, cdrMillimeter) - member.HeightMM) > AA_DRAFT_TOLERANCE_MM Or _
+    If Abs(Application.ConvertUnits(placed.LeftX, unit, cdrMillimeter) - member.LeftMM) > poseToleranceMM Or _
+       Abs(Application.ConvertUnits(placed.TopY, unit, cdrMillimeter) - member.TopMM) > poseToleranceMM Or _
+       Abs(Application.ConvertUnits(placed.SizeWidth, unit, cdrMillimeter) - member.WidthMM) > poseToleranceMM Or _
+       Abs(Application.ConvertUnits(placed.SizeHeight, unit, cdrMillimeter) - member.HeightMM) > poseToleranceMM Or _
        Abs(DraftAngleDelta(placed.RotationAngle, member.Angle)) > AA_DRAFT_ANGLE_TOLERANCE Then _
         RaiseDraftPoseChanged member.StaticID
     Set ResolveMember = placed
