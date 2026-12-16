@@ -41,7 +41,7 @@ Process membuka draft sementara berisi kontur atau kotak batas. Operator mengges
 
 Jika Cancel menghentikan Finalize setelah dokumen produksi mulai berubah, gunakan satu Undo di dokumen produksi untuk membatalkan penerapan parsial sebelum mencoba lagi.
 
-Finalize menerima pergeseran dan rotasi salinan Design standalone serta Cut Line dengan relasi yang terpetakan. Transformasi salinan dihitung dari pose awal Process, terpisah dari edit pada objek asal. Setiap salinan Cut bersama menghasilkan satu Cut fisik dan salinan semua Design yang mengikuti slot asal, dengan transformasi setempat pada tiap area. Penghapusan objek asal dan penambahan objek yang tidak dikenali memblokir Finalize.
+Finalize menerima pergeseran dan rotasi salinan Design standalone serta Cut Line dengan relasi yang terpetakan. Transformasi salinan dihitung dari pose awal Process, terpisah dari edit pada objek asal. Setiap salinan Cut bersama menghasilkan satu Cut fisik dan salinan semua Design yang mengikuti slot asal, dengan transformasi setempat pada tiap area. Menghapus Cut fisik yang relasinya terpetakan membuang slot asal beserta semua Design pengikutnya dari hasil. Salinan yang masih ada memakai relasi slot asal yang dicatat saat Process. Hilangnya Design standalone atau referensi Design dan penambahan objek yang tidak dikenali memblokir Finalize.
 
 ## Siklus draft untuk fase lanjutan
 
@@ -105,7 +105,7 @@ Untuk warning, pengguna memilih salah satu tindakan berikut.
 | 5 · Edit ringan | Tambahkan proxy, sinkronisasi tertunda, dan validasi inkremental. | Uji kesetaraan hasil dan waktu sampai output siap produksi pada pasangan dengan banyak Design kompleks. |
 | 6 · Integrasi Refill dan Optimize | Gunakan `Editable Draft` terbaru sebagai input dalam alur Finishing. | Uji pembaruan draft dan relasi setelah Refill atau Optimize. Tetapkan perilaku Periksa Susunan dan pembaruan laporan produksi. |
 
-Keputusan terbuka mencakup target Finishing (job aktif atau selection), umur draft setelah form atau dokumen ditutup, bentuk proxy, operasi edit yang didukung (duplikasi, hapus, edit node, dan regroup), cara pemisahan relasi Cut bersama, serta kapan grup akhir dianggap siap produksi.
+Keputusan terbuka mencakup target Finishing (job aktif atau selection), umur draft setelah form atau dokumen ditutup, bentuk proxy, dukungan hapus Design standalone, edit node dan regroup, cara pemisahan relasi Cut bersama, serta kapan grup akhir dianggap siap produksi.
 
 ## Tindak lanjut AutomatonStudio
 

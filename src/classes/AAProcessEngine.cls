@@ -301,7 +301,7 @@ Public Sub Run(ByVal objects As AAObjectStore, ByVal modelMode As Long, _
     CapturePagePose draftPage, draftDoc.Unit, mDraftPage
     builder.PlaceDraftCatalogue draftDoc, settings
     Set resultSelection = builder.PlaceDraft(plan, draftSources, entryCount, settings, _
-        mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, productionDraft, draftDoc)
+        mDraftPage.CenterXMM, mDraftPage.CenterYMM, sharedCutOwnerIndex, Nothing, draftDoc)
     placementMS = AAExperimentElapsedMS(placementStarted)
     operation = "memilih objek draft"
     EnsureLayoutPickTool
@@ -412,7 +412,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Dim doc As Document, draftDoc As Document, targetPage As Page, draftPage As Page
     Dim designs() As Shape, cuts() As Shape, sources() As Shape
     Dim draftMoves As Collection, unusedMoves As Collection, resultSelection As ShapeRange
-    Dim draftCopies As New Collection, finalPlan As AALayoutPlan, placement As AAPlacement
+    Dim draftCopies As New Collection, finalPlan As AALayoutPlan
     Dim resultBuilder As AAResultBuilder, validation As AADraftValidation
     Dim draftIDs() As Long, warnings As String
     Dim started As Double, groupingStarted As Double, groupingMS As Long
@@ -421,7 +421,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     Dim previousUnit As cdrUnit, previousHUnit As cdrUnit, previousVUnit As cdrUnit
     Dim previousApplyToDuplicate As Boolean
     Dim errorNumber As Long, status As String
-    Dim designCount As Long, cutCount As Long, i As Long
+    Dim designCount As Long, cutCount As Long, survivingCount As Long
 
     completed = False
     feedback = vbNullString
@@ -471,10 +471,12 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
         doc.Unit = cdrMillimeter
     End If
     ' Translate memakai matriks terikat ke dokumen aktif. Delta draft sudah mm.
-    Set finalPlan = FinalizePlanWithCopies(draftCopies, draftMoves)
+    Set finalPlan = FinalizePlanWithCopies(designs, draftCopies, draftMoves, survivingCount)
+    If finalPlan.DesignCount = 0 Then Err.Raise vbObjectError + 5399, "AAProcessEngine", _
+        "Tidak ada slot tersisa untuk Finalize. Pulihkan Cut Line di draft atau klik Undo Process."
     mDraft.DraftValidationIDs designs, cuts, draftCopies, finalPlan.DesignCount, draftIDs
     Set validation = New AADraftValidation
-    warnings = validation.Check(finalPlan, draftMoves, mDraft.DesignCount, draftIDs, _
+    warnings = validation.Check(finalPlan, draftMoves, survivingCount, draftIDs, _
         mDraftSettings, doc, mProductionPage.CenterXMM, mProductionPage.CenterYMM)
     If unitsSaved Then
         RestoreLayoutUnits doc, previousUnit, previousHUnit, previousVUnit
@@ -502,6 +504,7 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     If Not PagePoseMatches(doc.ActivePage, doc.Unit, mProductionPage) Then Err.Raise vbObjectError + 5396, _
         "AAProcessEngine", "Halaman produksi berubah saat validasi. Pulihkan halaman sebelum Finalize."
     validatingGeometry = False
+    mDraftReport.ResetPlacementCounts
     EnsureLayoutPickTool
     doc.BeginCommandGroup "Auto Align Finalize"
     mFinalizeGroupOpen = True
@@ -513,12 +516,12 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     mutationStarted = True
     Set resultSelection = resultBuilder.PlaceDraft(finalPlan, sources, UBound(sources) + 1, _
         mDraftSettings, mProductionPage.CenterXMM, mProductionPage.CenterYMM, _
-        mDraftCutOwnerIndex, Nothing, Nothing)
+        mDraftCutOwnerIndex, mDraftReport, Nothing)
     resultBuilder.ResolveDraft targetPage, doc.Unit, designs, cuts, unusedMoves, Nothing, Nothing
     resultBuilder.ApplyDraftTransforms designs, cuts, draftMoves, _
         mProductionPage.CenterXMM, mProductionPage.CenterYMM, mDraftSettings
     groupingStarted = Timer
-    Set resultSelection = resultBuilder.GroupDraft(designs, cuts, designCount, mutationStarted)
+    Set resultSelection = resultBuilder.GroupDraft(designs, cuts, survivingCount, mutationStarted)
     groupingMS = AAExperimentElapsedMS(groupingStarted)
     resultSelection.CreateSelection
     AAProgressCheckCancelled
@@ -529,10 +532,6 @@ Friend Sub FinalizeDraft(ByRef completed As Boolean, ByRef feedback As String, _
     doc.EndCommandGroup
     mFinalizeGroupOpen = False
 
-    For i = designCount + 1 To finalPlan.DesignCount
-        Set placement = finalPlan.Placements(i)
-        mDraftReport.RecordCreated placement, Not cuts(i) Is Nothing
-    Next i
     designCount = resultBuilder.DesignCount
     cutCount = resultBuilder.CutCount
     mDraftReport.Complete Now
@@ -676,24 +675,47 @@ Private Sub CloseOwnedDraft(ByVal draftDoc As Document)
     draftDoc.Close
 End Sub
 
-Private Function FinalizePlanWithCopies(ByVal draftCopies As Collection, _
-                                        ByVal draftMoves As Collection) As AALayoutPlan
+Private Function FinalizePlanWithCopies(ByRef draftDesigns() As Shape, ByVal draftCopies As Collection, _
+                                        ByRef draftMoves As Collection, ByRef survivingCount As Long) As AALayoutPlan
     Dim result As AALayoutPlan, basePlacements As Collection, members As Collection
     Dim placement As AAPlacement, source As AAPlacement, owner As AAPlacement
-    Dim copyInfo As Variant, memberIndex As Variant
-    Dim copyIndex As Long, dxMM As Double, dyMM As Double, angle As Double
-    If draftCopies.Count = 0 Then
+    Dim remappedMoves As Collection, slotIndex() As Long
+    Dim copyInfo As Variant, memberIndex As Variant, movement As Variant
+    Dim i As Long, newIndex As Long, copyIndex As Long
+    Dim dxMM As Double, dyMM As Double, angle As Double
+    Set basePlacements = mDraftPlan.Placements
+    survivingCount = basePlacements.Count
+    For i = 1 To basePlacements.Count
+        AAProgressPulse
+        If draftDesigns(i) Is Nothing Then survivingCount = survivingCount - 1
+    Next i
+    If draftCopies.Count = 0 And survivingCount = basePlacements.Count Then
         Set FinalizePlanWithCopies = mDraftPlan
         Exit Function
     End If
 
     Set result = New AALayoutPlan
     result.Configure mDraftPlan.LayoutMode
-    Set basePlacements = mDraftPlan.Placements
-    For Each placement In basePlacements
+    ReDim slotIndex(1 To basePlacements.Count)
+    For i = 1 To basePlacements.Count
         AAProgressPulse
-        result.Add placement
-    Next placement
+        If Not draftDesigns(i) Is Nothing Then
+            result.Add basePlacements(i)
+            slotIndex(i) = result.DesignCount
+        End If
+    Next i
+    If survivingCount < basePlacements.Count Then
+        Set remappedMoves = New Collection
+        For Each movement In draftMoves
+            AAProgressPulse
+            newIndex = slotIndex(CLng(movement(0)))
+            If newIndex > 0 Then
+                movement(0) = newIndex
+                remappedMoves.Add movement
+            End If
+        Next movement
+        Set draftMoves = remappedMoves
+    End If
     For Each copyInfo In draftCopies
         Set members = copyInfo(0)
         dxMM = CDbl(copyInfo(1)): dyMM = CDbl(copyInfo(2)): angle = CDbl(copyInfo(3))

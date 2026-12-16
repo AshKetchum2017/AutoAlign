@@ -195,10 +195,7 @@ Friend Function DescribeDraftSelection(ByVal draftPage As Page, ByVal selected A
         End If
     Next i
     If isCopy Then
-        Set onPage = draftPage.FindShape(StaticID:=mCuts(ownerIndex).StaticID, Recursive:=False)
-        If onPage Is Nothing Then
-            header = header & vbCrLf & "Pulihkan Cut asal sebelum Finalize."
-        ElseIf unresolved > 0 Then
+        If unresolved > 0 Then
             header = header & vbCrLf & "Relasi salinan belum lengkap untuk Finalize."
         Else
             header = header & vbCrLf & CStr(matches) & " Design akan dibuat saat Finalize."
@@ -233,17 +230,18 @@ End Sub
 Private Sub CollectSourceTargets(ByVal draftPage As Page, ByVal entryIndex As Long, ByVal targets As ShapeRange)
     Dim origins As Object, placed As Shape, original As Shape
     Dim i As Long, ownerIndex As Long, id As Long, key As String
+    Dim originInfo As Variant
     Set origins = CreateObject("Scripting.Dictionary")
     For i = 1 To mCount
         If mDesigns(i).EntryIndex = entryIndex Then
             id = 0
+            ownerIndex = mCutSlots(i).PhysicalOwner
             If mCutSlots(i).SourceIndex < 0 Then
                 id = mDesigns(i).StaticID
             Else
-                ownerIndex = mCutSlots(i).PhysicalOwner
                 If ownerIndex > 0 Then id = mCuts(ownerIndex).StaticID
             End If
-            If id <> 0 Then origins(mDraftOriginPrefix & CStr(id)) = id
+            If id <> 0 Then origins(mDraftOriginPrefix & CStr(id)) = Array(id, ownerIndex > 0)
         End If
     Next i
     If origins.Count = 0 Then Exit Sub
@@ -256,8 +254,13 @@ Private Sub CollectSourceTargets(ByVal draftPage As Page, ByVal entryIndex As Lo
             Else
                 key = DraftOrigin(placed)
                 If origins.Exists(key) Then
-                    Set original = draftPage.FindShape(StaticID:=CLng(origins(key)), Recursive:=False)
-                    If Not original Is Nothing Then targets.Add placed
+                    originInfo = origins(key)
+                    If CBool(originInfo(1)) Then
+                        targets.Add placed
+                    Else
+                        Set original = draftPage.FindShape(StaticID:=CLng(originInfo(0)), Recursive:=False)
+                        If Not original Is Nothing Then targets.Add placed
+                    End If
                 End If
             End If
         End If
@@ -481,7 +484,7 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
                         ByVal draftDoc As Document)
     Dim byID As Object, unresolvedSources As Object, cutTransforms As Object, placed As Shape
     Dim transform As Variant
-    Dim i As Long, ownerIndex As Long, sourceIndex As Long
+    Dim i As Long, ownerIndex As Long, sourceIndex As Long, missingCutCount As Long
     Dim dxMM As Double, dyMM As Double, angle As Double, poseToleranceMM As Double
     poseToleranceMM = AA_STRICT_POSE_TOLERANCE_MM
     If Not draftDoc Is Nothing Then poseToleranceMM = AA_DRAFT_POSE_TOLERANCE_MM
@@ -517,25 +520,29 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
             sourceIndex = mCutSlots(i).SourceIndex
             If unresolvedSources.Exists(sourceIndex) Then
                 Set cuts(i) = ResolveMember(mCuts(i), byID, unit, poseToleranceMM)
+            ElseIf Not draftDoc Is Nothing And Not byID.Exists(mCuts(i).StaticID) Then
+                RejectMovedDraftCut targetPage, draftDoc, mCuts(i).StaticID
+                missingCutCount = missingCutCount + 1
             Else
                 Set cuts(i) = ResolveEditedMember(mCuts(i), byID, unit, draftDoc, poseToleranceMM, dxMM, dyMM, angle)
                 If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
                     cutTransforms.Add i, Array(dxMM, dyMM, angle, mCuts(i).AreaIndex)
             End If
-            If Not draftDoc Is Nothing Then RequireDraftOutline cuts(i), mCuts(i).EntryIndex, unit
+            If Not draftDoc Is Nothing And Not cuts(i) Is Nothing Then _
+                RequireDraftOutline cuts(i), mCuts(i).EntryIndex, unit
         End If
     Next i
 
     For i = 1 To mCount
         AAProgressStep i - 1, mCount
         sourceIndex = mCutSlots(i).SourceIndex
+        ownerIndex = mCutSlots(i).PhysicalOwner
         If sourceIndex < 0 Then
             Set designs(i) = ResolveEditedMember(mDesigns(i), byID, unit, draftDoc, poseToleranceMM, dxMM, dyMM, angle)
             If dxMM <> 0# Or dyMM <> 0# Or angle <> 0# Then _
                 draftMoves.Add Array(i, False, dxMM, dyMM, angle, mDesigns(i).AreaIndex, mDesigns(i).AreaIndex)
         Else
             Set designs(i) = ResolveMember(mDesigns(i), byID, unit, poseToleranceMM)
-            ownerIndex = mCutSlots(i).PhysicalOwner
             If cutTransforms.Exists(ownerIndex) Then
                 transform = cutTransforms(ownerIndex)
                 draftMoves.Add Array(i, False, transform(0), transform(1), transform(2), _
@@ -546,12 +553,24 @@ Friend Sub ResolveDraft(ByVal targetPage As Page, ByVal unit As cdrUnit, _
             End If
         End If
         If Not draftDoc Is Nothing Then RequireDraftOutline designs(i), mDesigns(i).EntryIndex, unit
+        If ownerIndex > 0 Then
+            ' Slot pengikut dihilangkan hanya jika Cut fisiknya benar-benar hilang.
+            If cuts(ownerIndex) Is Nothing Then Set designs(i) = Nothing
+        End If
     Next i
     AAProgressStep mCount, mCount
     If Not draftCopies Is Nothing Then
-        If byID.Count > mCount + mCutCount Then _
+        If byID.Count > mCount + mCutCount - missingCutCount Then _
             ReadDraftCopies targetPage, unit, byID, unresolvedSources, draftCopies, draftDoc, poseToleranceMM
     End If
+End Sub
+
+Private Sub RejectMovedDraftCut(ByVal draftPage As Page, ByVal draftDoc As Document, ByVal cutID As Long)
+    Dim cut As Shape
+    Set cut = draftPage.FindShape(StaticID:=cutID, Recursive:=True)
+    If cut Is Nothing Then Set cut = draftDoc.MasterPage.FindShape(StaticID:=cutID, Recursive:=True)
+    If Not cut Is Nothing Then Err.Raise vbObjectError + 5243, "AAResultBuilder", _
+        "Cut Line draft /" & CStr(cutID) & " masih ada. Pulihkan ke tingkat atas pada layer semula."
 End Sub
 
 Private Sub ReadDraftCopies(ByVal targetPage As Page, ByVal unit As cdrUnit, ByVal byID As Object, _
@@ -631,26 +650,28 @@ Friend Sub DraftValidationIDs(ByRef designs() As Shape, ByRef cuts() As Shape, _
                               ByVal copies As Collection, ByVal placementCount As Long, _
                               ByRef ids() As Long)
     Dim copyInfo As Variant, source As Variant, members As Collection
-    Dim i As Long, owner As Long
+    Dim i As Long, ordinal As Long, owner As Long
     ReDim ids(1 To placementCount)
     For i = 1 To mCount
         AAProgressPulse
-        owner = mCutSlots(i).PhysicalOwner
-        If owner > 0 Then
-            ids(i) = cuts(owner).StaticID
-        ElseIf Not cuts(i) Is Nothing Then
-            ids(i) = cuts(i).StaticID
-        Else
-            ids(i) = designs(i).StaticID
+        If Not designs(i) Is Nothing Then
+            ordinal = ordinal + 1
+            owner = mCutSlots(i).PhysicalOwner
+            If owner > 0 Then
+                ids(ordinal) = cuts(owner).StaticID
+            ElseIf Not cuts(i) Is Nothing Then
+                ids(ordinal) = cuts(i).StaticID
+            Else
+                ids(ordinal) = designs(i).StaticID
+            End If
         End If
     Next i
-    i = mCount
     For Each copyInfo In copies
         Set members = copyInfo(0)
         For Each source In members
             AAProgressPulse
-            i = i + 1
-            ids(i) = CLng(copyInfo(4))
+            ordinal = ordinal + 1
+            ids(ordinal) = CLng(copyInfo(4))
         Next source
     Next copyInfo
 End Sub

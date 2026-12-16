@@ -70,6 +70,21 @@ Private Function GapText(ByVal supplied As Boolean, ByVal value As Double, ByVal
     End If
 End Function
 
+Friend Sub ResetPlacementCounts()
+    Dim sourceID As Variant
+    mRows.RemoveAll
+    Set mRowKeys = New Collection
+    mAreas.RemoveAll
+    mDesignCount = 0
+    mCutCount = 0
+    For Each sourceID In mDesignTotals.Keys
+        mDesignTotals(sourceID) = 0&
+    Next sourceID
+    For Each sourceID In mCutTotals.Keys
+        mCutTotals(sourceID) = 0&
+    Next sourceID
+End Sub
+
 ' Dipanggil builder hanya untuk Design yang sudah dibuat dan Cut Line yang benar-benar ada.
 Friend Sub RecordCreated(ByVal placement As AAPlacement, ByVal hasCutLine As Boolean)
     Dim designID As Long, cutID As Long, areaNumber As Long, key As String, row As Variant
